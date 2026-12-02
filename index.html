@@ -35,6 +35,13 @@ aside{display:flex;flex-direction:column;gap:16px}
 .cues dt{font-weight:900}.cues dd{margin:0}
 .btns{display:flex;flex-wrap:wrap;gap:10px}
 button{font:inherit;font-weight:700;font-size:18px;min-height:48px;padding:8px 18px;border-radius:12px;border:2px solid var(--cyan);background:#10223a;color:var(--ink);cursor:pointer}
+body{touch-action:manipulation}
+.dpad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:". up hint" "left . right" ". down .";gap:12px;max-width:420px;margin:0 auto}
+.dpad button{min-height:96px;font-size:40px;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.dpad button small{font-size:16px;font-weight:700}
+.dpad button.on{background:var(--cyan);color:#04121c}
+.dpad .up{grid-area:up}.dpad .left{grid-area:left}.dpad .right{grid-area:right}.dpad .down{grid-area:down}.dpad .hint{grid-area:hint;font-size:30px}
+footer{padding:0 max(4vw,16px) 20px;font-size:13px;opacity:.45}
 button.main{background:var(--cyan);color:#04121c;border-color:var(--cyan);font-size:22px;padding:10px 26px}
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 button:disabled,button.main:disabled{background:transparent;color:var(--ink);border-style:dashed;cursor:default}
@@ -64,8 +71,17 @@ kbd{display:inline-block;min-width:1.8em;padding:0 .4em;border:2px solid var(--i
       <button id="bPractice">音の練習</button>
       <button id="bReset">最初から</button>
     </div>
+    <div class="card pad" id="pad" hidden>
+      <div class="dpad">
+        <button class="up" data-k="up" aria-label="前へ歩く">↑<small>前へ</small></button>
+        <button class="left" data-k="left" aria-label="左に回る">←<small>左に回る</small></button>
+        <button class="right" data-k="right" aria-label="右に回る">→<small>右に回る</small></button>
+        <button class="down" data-k="down" aria-label="後ろへ">↓<small>後ろへ</small></button>
+        <button class="hint" id="bHint" aria-label="ヒント">H<small>ヒント</small></button>
+      </div>
+    </div>
     <div class="card" id="cueCard" hidden><dl class="cues" id="cues"></dl></div>
-    <div class="card">
+    <div class="card" id="keyCard">
       <ul class="keys">
         <li><kbd>↑</kbd> 押している間、前へ歩く　<kbd>↓</kbd> 後ろへ</li>
         <li><kbd>←</kbd><kbd>→</kbd> 押している間、向きが回る</li>
@@ -75,6 +91,7 @@ kbd{display:inline-block;min-width:1.8em;padding:0 .4em;border:2px solid var(--i
     </div>
   </aside>
 </main>
+<footer id="foot"></footer>
 
 
 <script>
@@ -110,6 +127,8 @@ const L={
   sB:()=>({show:'後ろにあるとき。こもって、小さく聞こえます。',say:'うしろに ある とき。こもって、ちいさく きこえます。'}),
   sF:()=>({show:'前の、少し右にあるとき。',say:'まえの、すこし みぎに ある とき。'}),
   sC:()=>({show:'正面にあるとき。音が大きく明るくなり、キラキラが速くなります。',say:'しょうめんに ある とき。おとが おおきく、あかるく なり、キラキラが はやく なります。'}),
+  t1:()=>({show:'もし音がどこにあるかわからないときには、右左のどちらかの矢印を、押しっぱなしにした状態で体を回転させ続けてみてください。そうすると方向がわかると思います。',say:'おとが どこに あるか わからない ときは、みぎか ひだりの やじるしを、おしっぱなしに して、からだを まわし つづけて みてください。ほうこうが わかると おもいます。'}),
+  t2:()=>({show:'音が体の正面に来るようにして前に進んでいってください。もしわからない場合は H ボタンを押すとヒントが表示できます。',say:'おとが からだの しょうめんに くるように して、まえに すすんで いって ください。わからない ときは、エイチ ボタンを おすと、ヒントが でます。'}),
   s5:()=>({show:'練習はおしまいです。「始める」を押すと、体験が始まります。',say:'れんしゅうは おしまいです。'})
 };
 
@@ -134,13 +153,15 @@ async function loadFolder(){
 }
 function titleCaption(){
   const names=Object.values(folder).map(f=>f.name);
-  $('caption').textContent='イヤホンをつけて「始める」を押してください。'+(names.length?`（sounds フォルダの音：${names.join('、')}）`:'');
+  $('caption').textContent='イヤホンをつけて「始める」を押してください。';
+  $('foot').textContent=names.length?'sounds フォルダの音：'+names.join('、'):'';
 }
 async function audioReady(){await folderReady;await Promise.all(Object.keys(folder).map(decodeSlot))}
 
 /* ---------- 音のしくみ ---------- */
 let bgmSynth=false,ctx=null,bus={},noiseBuf=null,bgmNodes=[],bgmTimers=[],waveNodes=[],curVoice=null,demoSig=null;
 function initAudio(){
+  try{if(!initAudio.spoke){initAudio.spoke=true;const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}}catch(e){}  // タブレットで読み上げを有効にする
   if(ctx) return ctx.resume();
   ctx=new (window.AudioContext||window.webkitAudioContext)();
   const comp=ctx.createDynamicsCompressor(); comp.connect(ctx.destination);
@@ -335,6 +356,8 @@ async function practice(){
   for(const [k,x,z] of [['sR',4,0],['sL',-4,0],['sB',0,4],['sF',1.6,-3.7],['sC',0,-4]]){   // 聴く人は正面（画面の上）を向いたまま
     await speak(L[k]());if(!ok())return;
     demoSig=makeSignal(x,z,0);demoSig.full=true;await wait(4000);killSignal(demoSig);demoSig=null;if(!ok())return;await wait(500);if(!ok())return}
+  await speak(L.t1());if(!ok())return;await wait(600);if(!ok())return;
+  await speak(L.t2());if(!ok())return;await wait(600);if(!ok())return;
   await speak(L.s5());
   if(ok()){setup();setState('title','準備')}
 }
@@ -415,6 +438,15 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyR'&&(S.state==='done'||S.state==='found'))reset();
 });
 addEventListener('keyup',e=>{if(e.code in KEYMAP)S.keys[KEYMAP[e.code]]=false});
+/* 画面の操作パネル（タブレット用）：押している間だけ動く */
+const touchy=('ontouchstart' in window)||navigator.maxTouchPoints>0||location.hash==='#pad';
+$('pad').hidden=!touchy;$('keyCard').hidden=touchy;
+document.querySelectorAll('.dpad [data-k]').forEach(b=>{const k=b.dataset.k;
+  const on=e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(_){}b.classList.add('on');if(S.state==='play')S.keys[k]=true};
+  const off=()=>{b.classList.remove('on');S.keys[k]=false};
+  b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('lostpointercapture',off);
+  b.addEventListener('contextmenu',e=>e.preventDefault())});
+$('bHint').addEventListener('click',()=>{prefs.showMap=!prefs.showMap;applyMap()});
 addEventListener('blur',()=>{S.keys={}});
 $('bStart').onclick=e=>{e.currentTarget.blur();if(S.state==='intro')begin();else start()};
 $('bPractice').onclick=e=>{e.currentTarget.blur();practice()};
