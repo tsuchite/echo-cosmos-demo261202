@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Echo Cosmos デモ版</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 静かで、展示の現場で遠くからも読める
+   IDEA: 月面の探査端末（ファシリテーター用モニター）。位置はぼんやりとしか分からない
+   PICTURE: 広い月面の円。かけらは「このあたり」というぼかした光、プレイヤーは向きつきの点
+   COLOUR and TYPE: 夜の濃紺、月の白、かけらの水色。Zen Kaku Gothic New、灰色の文字は使わない
+   LAYOUT: 左に大きな月面、右に状態（大きな文字）と操作。860px以下は縦に並べる */
+:root{color-scheme:dark;--bg:#060a14;--panel:#0d1526;--ink:#f4f6ff;--cyan:#7fe3ff;--line:#33415f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(ellipse at 30% 0%,#14203a 0%,var(--bg) 60%);color:var(--ink);font:17px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;min-height:100vh;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 18px;padding:18px max(4vw,16px) 6px}
+h1{margin:0;font-size:clamp(28px,4vw,42px);line-height:1.05;font-weight:900;letter-spacing:.02em}
+header p{margin:0;font-size:17px}
+main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px;padding:12px max(4vw,16px) 28px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.fig{position:relative;min-height:420px;aspect-ratio:1/1;max-height:78vh;background:#04070f;border:2px solid var(--line);border-radius:14px;overflow:hidden}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.hidden-map{position:absolute;inset:0;display:none;place-items:center;font-size:24px;font-weight:700;text-align:center;padding:20px}
+.fig.off canvas{visibility:hidden}.fig.off .hidden-map{display:grid}
+aside{display:flex;flex-direction:column;gap:16px}
+.card{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:18px 20px}
+#state{font-size:clamp(34px,4.6vw,50px);font-weight:900;line-height:1.15;margin:0;text-wrap:balance;word-break:keep-all}
+#state.found{color:var(--cyan)}
+.nums{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 28px;margin-top:10px;font-size:26px;font-weight:700;white-space:nowrap}
+.pts{font-size:40px;font-weight:900;color:var(--cyan)}
+#caption{font-size:20px;line-height:1.6;min-height:3.2em;margin:0}
+.cues{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:19px;margin:0}
+.cues dt{font-weight:900}.cues dd{margin:0}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+button{font:inherit;font-weight:700;font-size:18px;min-height:48px;padding:8px 18px;border-radius:12px;border:2px solid var(--cyan);background:#10223a;color:var(--ink);cursor:pointer}
+button.main{background:var(--cyan);color:#04121c;border-color:var(--cyan);font-size:22px;padding:10px 26px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button:disabled,button.main:disabled{background:transparent;color:var(--ink);border-style:dashed;cursor:default}
+.keys{margin:0;padding-left:1.2em;font-size:18px}
+kbd{display:inline-block;min-width:1.8em;padding:0 .4em;border:2px solid var(--ink);border-radius:6px;font:inherit;font-weight:700;text-align:center}
+details{background:var(--panel);border:2px solid var(--line);border-radius:14px;margin:0 max(4vw,16px) 28px;padding:6px 20px}
+summary{font-size:20px;font-weight:900;cursor:pointer;padding:10px 0;min-height:44px}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px 28px;padding:6px 0 18px}
+.set h3{margin:0 0 6px;font-size:19px}
+.row{display:flex;align-items:center;gap:12px;margin:8px 0;flex-wrap:wrap}
+.row label{min-width:7em}
+input[type=range]{flex:1;accent-color:var(--cyan);min-height:32px}
+select{font:inherit;font-size:17px;min-height:44px;padding:4px 10px;border-radius:10px;background:#10223a;color:var(--ink);border:2px solid var(--line)}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--cyan)}
+.slot{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) auto;gap:8px;align-items:center;margin:6px 0;font-size:16px}
+.slot .fn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot button{min-height:40px;font-size:15px;padding:4px 10px}
+.file{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:4px 12px;border:2px solid var(--cyan);border-radius:10px;font-weight:700;font-size:15px;cursor:pointer}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.note{font-size:16px;margin:4px 0 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Echo Cosmos デモ版</h1>
+  <p>月面版</p>
+</header>
+
+<main>
+  <div class="fig" id="fig">
+    <canvas id="cv" aria-label="月面のようす"></canvas>
+    <div class="hidden-map">画面は非表示です（<kbd>M</kbd> で表示）</div>
+  </div>
+  <aside>
+    <div class="card">
+      <p id="state">準備</p>
+      <div class="nums"><span class="pts"><span id="parts">0</span> ポイント</span><span>残り <span id="time">3:00</span></span></div>
+    </div>
+    <div class="card"><p id="caption">イヤホンをつけて「始める」を押してください。</p></div>
+    <div class="card btns">
+      <button class="main" id="bStart">始める</button>
+      <button id="bPractice">音の練習</button>
+      <button id="bReset">最初から</button>
+    </div>
+    <div class="card"><dl class="cues" id="cues"></dl></div>
+    <div class="card">
+      <ul class="keys">
+        <li><kbd>↑</kbd> 押している間、前へ歩く　<kbd>↓</kbd> 後ろへ</li>
+        <li><kbd>←</kbd><kbd>→</kbd> 押している間、向きが回る</li>
+        <li><kbd>Space</kbd> 開始　<kbd>H</kbd> ヒント（かけらの方向でチャイム）</li>
+        <li><kbd>M</kbd> 画面の表示・非表示</li>
+      </ul>
+    </div>
+  </aside>
+</main>
+
+<details id="settings">
+  <summary>設定（配置・表示・音量・音の差し替え）</summary>
+  <div class="set">
+    <div>
+      <h3>配置と表示</h3>
+      <div class="row"><label for="layoutSel">かけらの配置</label><select id="layoutSel">
+        <option value="fixed">決まった配置（1つ目は右耳の方向）</option>
+        <option value="random">毎回ランダム</option>
+      </select></div>
+      <div class="row"><label for="limitSel">制限時間</label><select id="limitSel">
+        <option value="3">3分</option><option value="5">5分</option><option value="7">7分</option>
+      </select></div>
+      <div class="row"><label for="turnSel">回る速さ</label><select id="turnSel">
+        <option value="50">ゆっくり</option><option value="80">ふつう</option><option value="120">速い</option>
+      </select></div>
+      <div class="row"><input type="checkbox" id="showMap"><label for="showMap">画面を表示する</label></div>
+      <div class="row"><input type="checkbox" id="showExact"><label for="showExact">かけらの正確な位置を表示する（スタッフ用）</label></div>
+      <p class="note">かけらは1つ見つけるたびに次が現れ、制限時間内にいくつ見つけたかがポイントになります。最初の3つは配置の設定どおり、4つ目からはランダムです。</p>
+      <p class="note">画面には、今探しているかけらの「だいたいの範囲」だけをぼかして表示します。</p>
+      <p class="note">かけらの音は立体音響で鳴ります。正面を向くと大きく明るい音になり、キラキラが速くなります。後ろにあると、こもった小さな音になります。向きが45度回るごとに小さく「カチッ」と鳴ります。</p>
+    </div>
+    <div>
+      <h3>音量</h3>
+      <div class="row"><label for="v_bgm">BGM</label><input type="range" id="v_bgm" min="0" max="1" step="0.05"></div>
+      <div class="row"><label for="v_sig">かけらの音</label><input type="range" id="v_sig" min="0" max="1" step="0.05"></div>
+      <div class="row"><label for="v_sfx">効果音</label><input type="range" id="v_sfx" min="0" max="1" step="0.05"></div>
+      <div class="row"><label for="v_voice">アナウンス</label><input type="range" id="v_voice" min="0" max="1" step="0.05"></div>
+    </div>
+    <div>
+      <h3>音の差し替え</h3>
+      <div id="slots"></div>
+      <p class="note">mp3・wav・m4a などを選ぶと置き換わります。このMacのブラウザに保存されるので、次に開いたときもそのまま使えます。</p>
+    </div>
+  </div>
+</details>
+
+<script>
+{
+/* ---------- 月面（単位はメートル。z がプラス＝画面の下、向き 0＝画面の上） ---------- */
+const FIELD=14;                 // 月面の半径
+const FIXED=[[8,0],[2,-9],[-7,5]];   // 1つ目は真右（右耳の方向）
+function randomPoint(from,minD){
+  for(let i=0;i<2000;i++){const a=Math.random()*Math.PI*2,r=3+Math.random()*(FIELD-5),p=[Math.sin(a)*r,-Math.cos(a)*r];
+    if(from.every(q=>Math.hypot(p[0]-q[0],p[1]-q[1])>minD))return p}
+  return [0,-6];
+}
+function randomLayout(){const pts=[];for(let k=0;k<3;k++)pts.push(randomPoint([[0,0],...pts],6));return pts}
+
+/* ---------- 画面に出す文（漢字）と、読み上げる文（ひらがな・短く） ---------- */
+const NUM=['ぜろ','いち','に','さん','よん','ご','ろく','なな','はち','きゅう'];
+const yomi=n=>n<10?NUM[n]:n<20?'じゅう'+(n>10?NUM[n-10]:''):NUM[Math.floor(n/10)]+'じゅう'+(n%10?NUM[n%10]:'');
+const FUN={3:'さんぷん',5:'ごふん',7:'ななふん'};
+const L={
+  intro:()=>({key:'intro',show:`ここは、月の表面です。月面上のどこかに「地球のかけら」が眠っています。キラキラという音が正面から聞こえる方を向いて、進みましょう。↑で前へ、←→で向きを変えます。行き止まりに着くと「ボイン」という音がします。時間は${prefs.limit}分です。いくつ見つけられるかな。準備ができたら、スペースキーを押してください。`,
+    say:`ここは、つきの ひょうめんです。げつめんじょうの どこかに、ちきゅうの かけらが ねむっています。キラキラという おとが、しょうめんから きこえる ほうを むいて、すすみましょう。うえの やじるしで まえへ。みぎと ひだりの やじるしで、むきを かえます。いきどまりに つくと、ボインと いう おとが します。じかんは ${FUN[prefs.limit]}です。いくつ みつけられるかな。じゅんびが できたら、スペースキーを おしてください。`}),
+  get:n=>({key:'get',show:`見つけました！ ${n}ポイント`,say:`みつけました。${yomi(n)}ポイント。`}),
+  nudge:()=>({key:'nudge',show:'→か←を長く押して、周りをぐるりと一周見渡し、音の違いを感じてみましょう。',say:'みぎか ひだりの やじるしを ながく おして、まわりを ぐるりと いっしゅう みわたして、おとの ちがいを かんじて みましょう。'}),
+  min1:()=>({key:'min1',show:'残り30秒です。',say:'のこり、さんじゅうびょうです。'}),
+  timeup:n=>({key:'timeup',show:`地球に帰還する時間です。${n}ポイントでした。`,say:`ちきゅうに きかんする じかんです。${yomi(n)}ポイントでした。`}),
+  earth:()=>({key:'earth',show:'しばらく、地球の音に耳をすましてみましょう。',say:'しばらく、ちきゅうの おとに、みみを すまして みましょう。'}),
+  end:()=>({key:'end',show:'体験はおしまいです。おつかれさまでした。ゆっくり目を開けてください。',say:'たいけんは おしまいです。おつかれさまでした。ゆっくり、めを あけてください。'}),
+  // 練習（録音の差し替えはなし）
+  b0:()=>({show:'行き止まりに着くと、このような音がします。',say:'いきどまりに つくと、こんな おとが します。'}),
+  b1:()=>({show:'左側でぶつかったときです。',say:'ひだりがわで ぶつかった とき。'}),
+  b2:()=>({show:'右側でぶつかったときです。',say:'みぎがわで ぶつかった とき。'}),
+  s0:()=>({show:'次は、地球のかけらの音です。あなたの正面に置きます。',say:'つぎは、ちきゅうの かけらの おとです。あなたの しょうめんに おきます。'}),
+  s1:()=>({show:'右を向いています。音は左から聞こえます。',say:'みぎを むいています。おとは、ひだりから きこえます。'}),
+  s2:()=>({show:'後ろを向いています。音は後ろから、こもって小さく聞こえます。',say:'うしろを むいています。おとは うしろから、こもって ちいさく きこえます。'}),
+  s3:()=>({show:'左を向いています。音は右から聞こえます。',say:'ひだりを むいています。おとは、みぎから きこえます。'}),
+  s4:()=>({show:'正面に戻りました。音が大きく明るくなり、キラキラが速くなります。',say:'しょうめんに もどりました。おとが おおきく、あかるく なりました。'}),
+  s5:()=>({show:'練習はおしまいです。「始める」を押すと、体験が始まります。',say:'れんしゅうは おしまいです。'})
+};
+
+/* ---------- 差し替えできる音 ---------- */
+const SLOTS=[
+  ['bgm','BGM（ループ）'],['sig1','かけらの音A（ループ）'],['sig2','かけらの音B（ループ）'],['sig3','かけらの音C（ループ）'],
+  ['bump','行き止まりの音'],['step','足音'],['pickup','かけら発見の音'],['waves','地球の音（ループ）'],['hint','ヒント音'],
+  ['v_intro','アナウンス：始め'],['v_get','アナウンス：見つけた（数は読みません）'],['v_nudge','アナウンス：見渡してみよう'],['v_min1','アナウンス：残り30秒'],['v_timeup','アナウンス：地球に帰還する時間です（数は読みません）'],['v_earth','アナウンス：地球の音'],['v_end','アナウンス：終わり']];
+
+/* ---------- 状態 ---------- */
+const $=id=>document.getElementById(id);
+const S={state:'title',x:0,z:0,th:0,vx:0,vz:0,frags:[],got:0,t0:0,tEnd:0,keys:{},walked:0,lastBump:0,bumpFlash:null,warned:false,lastFound:0,lastNudge:0};
+const prefs={bgm:.25,sig:.9,sfx:.7,voice:1,layout:'fixed',turn:'80',limit:'3',showMap:true,showExact:false};
+try{Object.assign(prefs,JSON.parse(localStorage.getItem('ec-demo-prefs4')||'{}'))}catch(e){}
+const savePrefs=()=>{try{localStorage.setItem('ec-demo-prefs4',JSON.stringify(prefs))}catch(e){}};
+const raw={}, buf={};
+
+/* ---------- 音のしくみ ---------- */
+let ctx=null,bus={},noiseBuf=null,bgmNodes=[],bgmTimers=[],waveNodes=[],curVoice=null,demoSig=null;
+function initAudio(){
+  if(ctx) return ctx.resume();
+  ctx=new (window.AudioContext||window.webkitAudioContext)();
+  const comp=ctx.createDynamicsCompressor(); comp.connect(ctx.destination);
+  for(const k of ['bgm','sig','sfx','voice']){const g=ctx.createGain();g.gain.value=prefs[k];g.connect(comp);bus[k]=g}
+  noiseBuf=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
+  const d=noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  for(const k in raw) decodeSlot(k);
+  return ctx.resume();
+}
+async function decodeSlot(k){ if(!ctx||!raw[k])return; try{buf[k]=await ctx.decodeAudioData(raw[k].data.slice(0))}catch(e){buf[k]=null;$('caption').textContent='音声ファイルを読み込めませんでした：'+raw[k].name} }
+function env(g,t0,vol,dur,att=.012){g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(vol,t0+att);g.gain.exponentialRampToValueAtTime(.0001,t0+dur)}
+function tone(f,{t=0,dur=.3,vol=.3,pan=0,type='sine',to='sfx'}={}){
+  const t0=ctx.currentTime+t,o=ctx.createOscillator(),g=ctx.createGain(),p=ctx.createStereoPanner();
+  o.type=type;o.frequency.value=f;p.pan.value=pan;env(g,t0,vol,dur);
+  o.connect(g).connect(p).connect(bus[to]);o.start(t0);o.stop(t0+dur+.05);
+}
+function noise({t=0,dur=.1,vol=.3,freq=900,type='lowpass',pan=0,to='sfx'}={}){
+  const t0=ctx.currentTime+t,s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain(),p=ctx.createStereoPanner();
+  s.buffer=noiseBuf;s.loop=true;f.type=type;f.frequency.value=freq;p.pan.value=pan;env(g,t0,vol,dur,.005);
+  s.connect(f).connect(g).connect(p).connect(bus[to]);s.start(t0,Math.random());s.stop(t0+dur+.05);
+}
+function playBuf(b,{to='sfx',pan=0,loop=false}={}){
+  const s=ctx.createBufferSource(),p=ctx.createStereoPanner();s.buffer=b;s.loop=loop;p.pan.value=pan;
+  s.connect(p).connect(bus[to]);s.start();return s;
+}
+function hrtf(x,z){const p=ctx.createPanner();p.panningModel='HRTF';p.distanceModel='linear';p.rolloffFactor=0;p.refDistance=1;p.maxDistance=1000;setPos(p,x,z);return p}
+const SFX={
+  step(){noise({dur:.09,vol:.3,freq:600+Math.random()*400});noise({t:.05,dur:.06,vol:.12,freq:1600})},
+  tick(){tone(2200,{dur:.04,vol:.06})},
+  bump(pan){ // 「ボイン」：低い音から跳ね上がって、ばねのように揺れながら戻る
+    const t0=ctx.currentTime,o=ctx.createOscillator(),g=ctx.createGain(),p=ctx.createStereoPanner(),l=ctx.createOscillator(),lg=ctx.createGain();
+    o.frequency.setValueAtTime(110,t0);o.frequency.exponentialRampToValueAtTime(340,t0+.06);o.frequency.exponentialRampToValueAtTime(190,t0+.6);
+    l.frequency.value=13;lg.gain.setValueAtTime(45,t0);lg.gain.exponentialRampToValueAtTime(1,t0+.65);l.connect(lg).connect(o.frequency);
+    p.pan.value=pan;env(g,t0,.55,.7,.008);o.connect(g).connect(p).connect(bus.sfx);o.start(t0);o.stop(t0+.75);l.start(t0);l.stop(t0+.75);
+    tone(60,{dur:.15,vol:.35,pan});
+  },
+  pickup(){[784,988,1175,1568].forEach((f,i)=>tone(f,{t:i*.1,dur:1,vol:.16,type:'triangle'}));waveSwell(3)},
+};
+function sfx(name,pan=0){ if(!ctx)return; if(buf[name]) playBuf(buf[name],{pan}); else SFX[name](pan) }
+function hint(){
+  if(S.state!=='play'||!ctx)return;const f=S.frags[S.got];if(!f)return;
+  if(buf.hint){const s=ctx.createBufferSource(),p=hrtf(f.x,f.z);s.buffer=buf.hint;s.connect(p).connect(bus.sfx);s.start();return}
+  const p=hrtf(f.x,f.z);p.connect(bus.sfx);
+  [[1568,0],[2349,.2]].forEach(([fr,t])=>{const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=fr;env(g,ctx.currentTime+t,.3,.9);o.connect(g).connect(p);o.start(ctx.currentTime+t);o.stop(ctx.currentTime+t+1)});
+}
+
+/* BGM：低いうなり＋呼吸＋心拍（差し替え可） */
+function startBgm(){
+  stopBgm();const g=ctx.createGain();g.connect(bus.bgm);bgmNodes.push({g});
+  if(buf.bgm){const s=ctx.createBufferSource();s.buffer=buf.bgm;s.loop=true;s.connect(g);s.start();bgmNodes.push(s);return}
+  const dr=ctx.createGain();dr.gain.value=.14;dr.connect(g);
+  for(const f of [55,82.6]){const o=ctx.createOscillator();o.frequency.value=f;o.connect(dr);o.start();bgmNodes.push(o)}
+  const lfo=ctx.createOscillator(),lg=ctx.createGain();lfo.frequency.value=.07;lg.gain.value=.05;lfo.connect(lg).connect(dr.gain);lfo.start();bgmNodes.push(lfo);
+  const breath=()=>{const t0=ctx.currentTime,s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),bg=ctx.createGain();
+    s.buffer=noiseBuf;s.loop=true;f.type='bandpass';f.frequency.value=600;f.Q.value=.7;
+    bg.gain.setValueAtTime(0,t0);bg.gain.linearRampToValueAtTime(.09,t0+1.8);bg.gain.linearRampToValueAtTime(.01,t0+2.2);
+    bg.gain.linearRampToValueAtTime(.07,t0+2.8);bg.gain.linearRampToValueAtTime(0,t0+4.6);
+    s.connect(f).connect(bg).connect(g);s.start(t0);s.stop(t0+4.8)};
+  const beat=()=>{const t0=ctx.currentTime;for(const [f,t,v] of [[52,0,.35],[48,.24,.25]]){const o=ctx.createOscillator(),eg=ctx.createGain();o.frequency.value=f;env(eg,t0+t,v,.2);o.connect(eg).connect(g);o.start(t0+t);o.stop(t0+t+.25)}};
+  breath();beat();bgmTimers.push(setInterval(breath,5200),setInterval(beat,1150));
+}
+function fadeBgm(to,sec){const n=bgmNodes[0];if(n&&n.g)n.g.gain.setTargetAtTime(to,ctx.currentTime,sec/3)}
+function stopBgm(){bgmNodes.forEach(n=>{try{n.stop&&n.stop()}catch(e){}});bgmNodes=[];bgmTimers.forEach(clearInterval);bgmTimers=[]}
+
+/* 地球の音：波（差し替え可）。最後に BGM からクロスフェード */
+function waveSource(dest){
+  if(buf.waves){const s=ctx.createBufferSource();s.buffer=buf.waves;s.loop=true;s.connect(dest);s.start();return [s]}
+  const out=[];
+  [[-.6,0],[.6,3.5]].forEach(([pan,ph])=>{
+    const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain(),p=ctx.createStereoPanner(),l=ctx.createOscillator(),lg=ctx.createGain();
+    s.buffer=noiseBuf;s.loop=true;f.type='lowpass';f.frequency.value=900;g.gain.value=.22;p.pan.value=pan;
+    l.frequency.value=1/7.5;lg.gain.value=.2;l.connect(lg).connect(g.gain);
+    const fl=ctx.createGain();fl.gain.value=500;l.connect(fl).connect(f.frequency);
+    s.connect(f).connect(g).connect(p).connect(dest);s.start(0,ph);l.start(ctx.currentTime+ph);out.push(s,l)});
+  return out;
+}
+function startWaves(sec){stopWaves();const g=ctx.createGain();g.gain.value=0;g.connect(bus.sfx);g.gain.setTargetAtTime(1,ctx.currentTime,sec/3);waveNodes=waveSource(g);waveNodes.g=g}
+function stopWaves(){waveNodes.forEach(n=>{try{n.stop()}catch(e){}});waveNodes=[]}
+function waveSwell(sec){const g=ctx.createGain(),t=ctx.currentTime;g.connect(bus.sfx);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.8,t+sec*.4);g.gain.linearRampToValueAtTime(0,t+sec);
+  const ns=waveSource(g);setTimeout(()=>ns.forEach(n=>{try{n.stop()}catch(e){}}),sec*1000+200)}
+
+/* かけらの音「キラキラ」：3つとも少しずつ違う。立体音響（HRTF）で鳴らす */
+const SPARK=[
+  {notes:[1047,1175,1319,1568,1760,2093,2349],rate:7,dec:.45,seq:false}, // 1つ目：高く細かいキラキラ
+  {notes:[784,988,1175,1568,1175,988],rate:5,dec:.7,seq:true},            // 2つ目：オルゴールのような分散和音
+  {notes:[523,659,784,880,1047],rate:3,dec:1.4,seq:false}];               // 3つ目：ゆったりしたウィンドチャイム
+function setPos(p,x,z){if(p.positionX){p.positionX.value=x;p.positionY.value=0;p.positionZ.value=z}else p.setPosition(x,0,z)}
+function setListener(x,z,th){
+  const L=ctx.listener,fx=Math.sin(th),fz=-Math.cos(th);
+  if(L.forwardX){L.positionX.value=x;L.positionY.value=0;L.positionZ.value=z;L.forwardX.value=fx;L.forwardY.value=0;L.forwardZ.value=fz;L.upX.value=0;L.upY.value=1;L.upZ.value=0}
+  else{L.setPosition(x,0,z);L.setOrientation(fx,0,fz,0,1,0)}
+}
+function bell(f,t,P,dest){
+  const g=ctx.createGain();env(g,t,.16,P.dec,.004);g.connect(dest);
+  for(const [m,v] of [[1,1],[2.76,.25],[5.4,.08]]){const o=ctx.createOscillator(),og=ctx.createGain();o.frequency.value=f*m;og.gain.value=v;o.connect(og).connect(g);o.start(t);o.stop(t+P.dec+.05)}
+}
+function makeSignal(x,z,i){
+  const f=ctx.createBiquadFilter(),pn=hrtf(x,z),g=ctx.createGain();
+  f.type='lowpass';f.frequency.value=9000;g.gain.value=0;f.connect(pn).connect(g).connect(bus.sig);
+  const s={x,z,i,f,g,nodes:[],timer:null,aligned:false,full:false,k:0,next:ctx.currentTime+.05};
+  const b=buf['sig'+(i+1)];
+  if(b){const src=ctx.createBufferSource();src.buffer=b;src.loop=true;src.connect(f);src.start();s.nodes.push(src)}
+  else s.timer=setInterval(()=>{const P=SPARK[i];
+    while(s.next<ctx.currentTime+.25){const n=P.seq?P.notes[s.k++%P.notes.length]:P.notes[Math.floor(Math.random()*P.notes.length)];
+      bell(n,s.next,P,f);const rate=P.rate*(s.aligned?1.7:1);s.next+=P.seq?1/rate:(.5+Math.random())/rate}},50);
+  return s;
+}
+function killSignal(s){if(!s||!s.g)return;clearInterval(s.timer);s.g.gain.setTargetAtTime(0,ctx.currentTime,.2);
+  setTimeout(()=>s.nodes.forEach(n=>{try{n.stop()}catch(e){}}),900);s.g=null}
+function updateSignals(){
+  setListener(S.x,S.z,S.th);const t=ctx.currentTime;
+  for(const s of [...S.frags.map(f=>f.sig),demoSig]){
+    if(!s||!s.g)continue;
+    const dx=s.x-S.x,dz=s.z-S.z,d=Math.hypot(dx,dz);
+    const c=d<.01?1:(dx*Math.sin(S.th)-dz*Math.cos(S.th))/d;   // 1=正面、0=真横、-1=真後ろ
+    const face=((1+c)/2)**2, near=s.full?.85:Math.max(.18,1-d/22);
+    s.g.gain.setTargetAtTime(near*(.3+.7*face),t,.05);
+    s.f.frequency.setTargetAtTime(800+8200*face,t,.06);
+    s.aligned=c>.97;
+  }
+}
+
+/* アナウンス：録音があればそれを、なければブラウザの読み上げ（ひらがな文） */
+let jaVoice=null;
+function pickVoice(){const vs=speechSynthesis.getVoices().filter(v=>/^ja/i.test(v.lang));jaVoice=vs.find(v=>/Kyoko|O-ren|Otoya/.test(v.name))||vs[0]||null}
+try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
+function speak(line){
+  stopVoice();$('caption').textContent=line.show;
+  return new Promise(res=>{
+    const rec=line.key&&buf['v_'+line.key];
+    if(rec){const s=playBuf(rec,{to:'voice'});curVoice=s;s.onended=()=>res();return}
+    try{
+      const u=new SpeechSynthesisUtterance(line.say);u.lang='ja-JP';if(jaVoice)u.voice=jaVoice;u.rate=.95;u.volume=prefs.voice;
+      let done=false;const fin=()=>{if(!done){done=true;res()}};u.onend=fin;u.onerror=fin;
+      setTimeout(fin,line.say.length*170+2500);speechSynthesis.speak(u);
+    }catch(e){setTimeout(res,line.say.length*120)}
+  });
+}
+function stopVoice(){try{speechSynthesis.cancel()}catch(e){}if(curVoice){try{curVoice.stop()}catch(e){}curVoice=null}}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------- ゲームの進行 ---------- */
+const newFrag=([x,z])=>({x,z,got:false,sig:null,jx:(Math.random()-.5)*3,jz:(Math.random()-.5)*3});
+function setup(){
+  const pts=prefs.layout==='random'?randomLayout():FIXED;
+  S.frags=pts.map(newFrag);
+  Object.assign(S,{x:0,z:0,th:0,vx:0,vz:0,got:0,t0:0,tEnd:0,walked:0,keys:{},bumpFlash:null,warned:false,lastFound:0,lastNudge:0});
+}
+function setState(s,label){S.state=s;$('state').textContent=label;$('state').className=s==='found'||s==='done'?'found':'';
+  const b=$('bStart');b.textContent=s==='intro'?'スタート':'始める';b.disabled=!(s==='title'||s==='intro');$('bPractice').disabled=s!=='title'}
+const limitMs=()=>prefs.limit*60000;
+async function start(){
+  await initAudio(); if(S.state!=='title')return;
+  setState('intro','説明中');startBgm();fadeBgm(1,.5);
+  await speak(L.intro());
+  if(S.state==='intro')$('caption').textContent='準備ができたら、スペースキーを押してください。';
+}
+function activate(i){const f=S.frags[i];if(f&&!f.got&&!f.sig)f.sig=makeSignal(f.x,f.z,i%3)}
+function begin(){
+  stopVoice();setState('play','探索中');S.t0=S.lastFound=S.lastNudge=performance.now();S.keys={};
+  $('caption').textContent='キラキラという音をたよりに、地球のかけらを探してください。';activate(0);
+}
+async function collect(f){
+  f.got=true;killSignal(f.sig);S.got++;S.keys={};const n=S.got;S.lastFound=S.lastNudge=performance.now();
+  if(!S.frags[n])S.frags.push(newFrag(randomPoint([[S.x,S.z]],7)));   // 4つ目からはランダムに現れる
+  sfx('pickup');setTimeout(()=>{if(S.state==='play')activate(n)},1800);
+  await speak(L.get(n));
+  if(S.state==='play'&&S.got===n)$('caption').textContent='次のかけらの音が聞こえてきます。';
+}
+async function timeUp(){
+  setState('found','地球に帰還する時間です');S.tEnd=S.t0+limitMs();S.keys={};
+  S.frags.forEach(f=>killSignal(f.sig));
+  [784,988,1175,1568].forEach((fr,i)=>tone(fr,{t:i*.12,dur:1.6,vol:.15,type:'triangle'}));
+  fadeBgm(0,4);startWaves(4);                       // BGM から波の音へクロスフェード
+  await wait(1500);if(S.state!=='found')return;
+  await speak(L.timeup(S.got));if(S.state!=='found')return;
+  await speak(L.earth());if(S.state!=='found')return;
+  await wait(9000);if(S.state!=='found')return;
+  await speak(L.end());
+  if(S.state==='found')setState('done','おつかれさま');
+}
+async function practice(){
+  await initAudio(); if(S.state!=='title')return;
+  setState('practice','練習');const ok=()=>S.state==='practice';
+  for(const [k,pan] of [['b0',0],['b1',-.85],['b2',.85]]){await speak(L[k]());if(!ok())return;sfx('bump',pan);await wait(1200);if(!ok())return}
+  await speak(L.s0());if(!ok())return;
+  demoSig=makeSignal(0,-4,0);demoSig.full=true;await wait(3500);if(!ok())return;
+  for(const [k,deg] of [['s1',90],['s2',180],['s3',270],['s4',360]]){
+    await rotateTo(deg*Math.PI/180,1600);if(!ok())return;await speak(L[k]());if(!ok())return;await wait(2500);if(!ok())return}
+  killSignal(demoSig);demoSig=null;await speak(L.s5());
+  if(ok()){setup();setState('title','準備')}
+}
+function rotateTo(target,ms){return new Promise(res=>{const a0=S.th,t0=performance.now();
+  const step=()=>{const k=Math.min(1,(performance.now()-t0)/ms);S.th=a0+(target-a0)*(k<.5?2*k*k:1-((-2*k+2)**2)/2);
+    if(k<1&&S.state==='practice')requestAnimationFrame(step);else res()};step()})}
+function reset(){
+  stopVoice();if(ctx){S.frags.forEach(f=>killSignal(f.sig));killSignal(demoSig);demoSig=null;stopBgm();stopWaves()}
+  setup();setState('title','準備');$('caption').textContent='イヤホンをつけて「始める」を押してください。';
+}
+
+/* ---------- 毎フレームの動き ---------- */
+function physics(dt,now){
+  if(S.state!=='play')return;
+  const el=now-S.t0;
+  if(el>=limitMs()){timeUp();return}
+  if(!S.warned&&limitMs()-el<=30000){S.warned=true;S.lastNudge=now;speak(L.min1())}
+  else if(now-S.lastFound>=60000&&now-S.lastNudge>=60000&&limitMs()-el>30000){S.lastNudge=now;speak(L.nudge())}  // 1分間見つからないとき
+  const K=S.keys,w=(+prefs.turn)*Math.PI/180;
+  const before=S.th;
+  if(K.left)S.th-=w*dt; if(K.right)S.th+=w*dt;
+  const q=Math.PI/4; if(Math.floor(before/q)!==Math.floor(S.th/q))sfx('tick');
+  const sp=(K.up?1.4:0)-(K.down?.8:0);
+  let mx=Math.sin(S.th)*sp*dt+S.vx*dt, mz=-Math.cos(S.th)*sp*dt+S.vz*dt;
+  const decay=Math.exp(-dt/.18);S.vx*=decay;S.vz*=decay;
+  S.x+=mx;S.z+=mz;
+  const moved=Math.hypot(mx,mz);if(sp){S.walked+=moved;if(S.walked>.75){S.walked=0;sfx('step')}}
+  const r=Math.hypot(S.x,S.z);
+  if(r>FIELD-.3){ // 端：ボインと鳴って、中へ跳ね返される
+    const nx=S.x/r,nz=S.z/r;S.x=nx*(FIELD-.3);S.z=nz*(FIELD-.3);
+    if(now-S.lastBump>500){S.lastBump=now;S.vx=-nx*4;S.vz=-nz*4;
+      const side=nx*Math.cos(S.th)+nz*Math.sin(S.th);sfx('bump',Math.max(-.85,Math.min(.85,side)));S.bumpFlash={x:S.x,z:S.z,at:now}}
+  }
+  const f=S.frags[S.got];if(f&&!f.got&&Math.hypot(f.x-S.x,f.z-S.z)<.9)collect(f);
+}
+
+/* ---------- 画面（ぼんやりした補助表示） ---------- */
+const cv=$('cv'),g2=cv.getContext('2d');let lastT=performance.now();
+const CRATERS=Array.from({length:14},()=>{const a=Math.random()*7,r=Math.random()*FIELD*.9;return [Math.sin(a)*r,Math.cos(a)*r,.6+Math.random()*1.8]});
+function draw(){
+  const now=performance.now(),dt=Math.min(.05,(now-lastT)/1000);lastT=now;
+  physics(dt,now); if(ctx)updateSignals();
+  const fig=$('fig'),rc=fig.getBoundingClientRect(),dpr=devicePixelRatio||1;
+  if(cv.width!==Math.round(rc.width*dpr)||cv.height!==Math.round(rc.height*dpr)){cv.width=Math.round(rc.width*dpr);cv.height=Math.round(rc.height*dpr)}
+  const W=cv.width,H=cv.height,cx=W/2,cy=H/2,u=Math.min(W,H)/2/(FIELD+1.2),X=x=>cx+x*u,Y=z=>cy+z*u;
+  g2.clearRect(0,0,W,H);
+  let gr=g2.createRadialGradient(cx,cy,0,cx,cy,FIELD*u*1.08);
+  gr.addColorStop(0,'#1d2742');gr.addColorStop(.85,'#121a2f');gr.addColorStop(1,'rgba(4,7,15,0)');
+  g2.fillStyle=gr;g2.beginPath();g2.arc(cx,cy,FIELD*u*1.08,0,7);g2.fill();
+  for(const [x,z,r] of CRATERS){g2.strokeStyle='rgba(244,246,255,.06)';g2.lineWidth=2*dpr;g2.beginPath();g2.arc(X(x),Y(z),r*u,0,7);g2.stroke()}
+  // かけら：だいたいの範囲だけをぼかして
+  S.frags.forEach((f,i)=>{if(f.got||i!==S.got||S.state==='found'||S.state==='done')return;const act=S.state==='play';
+    const fx=X(f.x+f.jx),fz=Y(f.z+f.jz),rad=3.2*u*(act?1+.06*Math.sin(now/400):1);
+    const g=g2.createRadialGradient(fx,fz,0,fx,fz,rad);g.addColorStop(0,`rgba(127,227,255,${act?.42:.16})`);g.addColorStop(1,'rgba(127,227,255,0)');
+    g2.fillStyle=g;g2.beginPath();g2.arc(fx,fz,rad,0,7);g2.fill();
+    if(prefs.showExact){g2.fillStyle='#7fe3ff';const s=.35*u,ex=X(f.x),ez=Y(f.z);g2.beginPath();g2.moveTo(ex,ez-s);g2.lineTo(ex+s,ez);g2.lineTo(ex,ez+s);g2.lineTo(ex-s,ez);g2.fill();
+      g2.fillStyle='#04121c';g2.font=`900 ${s*.9}px sans-serif`;g2.textAlign='center';g2.textBaseline='middle';g2.fillText(i+1,ex,ez)}});
+  if(S.bumpFlash){const a=(now-S.bumpFlash.at)/700;if(a<1){g2.strokeStyle=`rgba(244,246,255,${1-a})`;g2.lineWidth=4*dpr;g2.beginPath();g2.arc(X(S.bumpFlash.x),Y(S.bumpFlash.z),(.5+a*1.5)*u,0,7);g2.stroke()}else S.bumpFlash=null}
+  // プレイヤー：向きを示す扇形と点
+  const px=X(S.x),pz=Y(S.z);g2.save();g2.translate(px,pz);g2.rotate(S.th);
+  const cone=g2.createRadialGradient(0,0,0,0,0,3.2*u);cone.addColorStop(0,'rgba(244,246,255,.35)');cone.addColorStop(1,'rgba(244,246,255,0)');
+  g2.fillStyle=cone;g2.beginPath();g2.moveTo(0,0);g2.arc(0,0,3.2*u,-Math.PI/2-.4,-Math.PI/2+.4);g2.closePath();g2.fill();
+  g2.fillStyle=S.state==='found'||S.state==='done'?'#7fe3ff':'#f4f6ff';g2.beginPath();g2.arc(0,0,Math.max(6*dpr,.35*u),0,7);g2.fill();g2.restore();
+  const t=Math.max(0,(limitMs()-(S.t0?((S.tEnd||now)-S.t0):0))/1000);
+  $('time').textContent=Math.floor(Math.ceil(t)/60)+':'+String(Math.ceil(t)%60).padStart(2,'0');$('parts').textContent=S.got;
+  requestAnimationFrame(draw);
+}
+function renderCues(){
+  const f=S.frags[S.got];let where='—',dist='—';
+  if(f){const dx=f.x-S.x,dz=f.z-S.z;let a=Math.atan2(dx,-dz)-S.th;a=((a%(2*Math.PI))+3*Math.PI)%(2*Math.PI)-Math.PI;
+    where=['正面','右前','右','右後ろ','後ろ','左後ろ','左','左前'][((Math.round(a/(Math.PI/4))%8)+8)%8];dist=Math.round(Math.hypot(dx,dz))+'m'}
+  $('cues').innerHTML=`<dt>次</dt><dd>${f&&S.state!=='found'&&S.state!=='done'?(S.got+1)+'つ目のかけら':'なし'}</dd><dt>方向</dt><dd>${where}</dd><dt>距離</dt><dd>${dist}</dd>`;
+}
+setInterval(renderCues,200);
+
+/* ---------- 操作 ---------- */
+const KEYMAP={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
+addEventListener('keydown',e=>{
+  if(e.target.closest&&e.target.closest('select,input'))return;
+  if(e.code in KEYMAP){e.preventDefault();if(S.state==='play')S.keys[KEYMAP[e.code]]=true;return}
+  if(e.code==='Space'){e.preventDefault();if(e.repeat)return;if(S.state==='title')start();else if(S.state==='intro')begin();return}
+  if(e.code==='KeyH'&&!e.repeat)hint();
+  if(e.code==='KeyM'){prefs.showMap=!prefs.showMap;$('showMap').checked=prefs.showMap;applyMap();savePrefs()}
+  if(e.code==='KeyR'&&(S.state==='done'||S.state==='found'))reset();
+});
+addEventListener('keyup',e=>{if(e.code in KEYMAP)S.keys[KEYMAP[e.code]]=false});
+addEventListener('blur',()=>{S.keys={}});
+$('bStart').onclick=e=>{e.currentTarget.blur();if(S.state==='intro')begin();else start()};
+$('bPractice').onclick=e=>{e.currentTarget.blur();practice()};
+$('bReset').onclick=e=>{e.currentTarget.blur();reset()};
+
+/* ---------- 設定 ---------- */
+const applyMap=()=>$('fig').classList.toggle('off',!prefs.showMap);
+for(const k of ['bgm','sig','sfx','voice']){const el=$('v_'+k);el.value=prefs[k];
+  el.oninput=()=>{prefs[k]=+el.value;if(bus[k])bus[k].gain.value=prefs[k];savePrefs()}}
+$('layoutSel').value=prefs.layout;$('layoutSel').onchange=e=>{prefs.layout=e.target.value;savePrefs();reset()};
+$('limitSel').value=prefs.limit;$('limitSel').onchange=e=>{prefs.limit=e.target.value;savePrefs();reset()};
+$('turnSel').value=prefs.turn;$('turnSel').onchange=e=>{prefs.turn=e.target.value;savePrefs()};
+for(const k of ['showMap','showExact']){$(k).checked=prefs[k];$(k).onchange=e=>{prefs[k]=e.target.checked;savePrefs();applyMap()}}
+
+/* 音ファイルの保存（このブラウザのIndexedDB） */
+const DB={db:null,
+  async open(){if(this.db)return this.db;this.db=await new Promise((res,rej)=>{const r=indexedDB.open('echo-cosmos-demo',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});return this.db},
+  async tx(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('s',mode);fn(t.objectStore('s'));t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}};
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function renderSlots(){
+  $('slots').innerHTML=SLOTS.map(([k,l])=>`<div class="slot"><span>${l}</span><span class="fn">${raw[k]?escapeHtml(raw[k].name):'標準の音'}</span>
+    <span class="btns"><label class="file">選ぶ<input type="file" accept="audio/*" data-k="${k}"></label>${raw[k]?`<button data-clear="${k}">戻す</button>`:''}</span></div>`).join('');
+  $('slots').querySelectorAll('input[type=file]').forEach(inp=>inp.onchange=async()=>{
+    const f=inp.files[0];if(!f)return;const k=inp.dataset.k;raw[k]={name:f.name,data:await f.arrayBuffer()};
+    try{await DB.tx('readwrite',s=>s.put(raw[k],k))}catch(e){}
+    await decodeSlot(k);renderSlots();restartLoops(k)});
+  $('slots').querySelectorAll('[data-clear]').forEach(b=>b.onclick=async()=>{const k=b.dataset.clear;delete raw[k];delete buf[k];
+    try{await DB.tx('readwrite',s=>s.delete(k))}catch(e){}renderSlots();restartLoops(k)});
+}
+function restartLoops(k){if(!ctx)return;if(k==='bgm'&&(S.state==='intro'||S.state==='play'))startBgm();
+  if(/^sig\d$/.test(k)&&S.state==='play'){const f=S.frags[S.got];if(f&&f.sig){killSignal(f.sig);f.sig=null;activate(S.got)}}}
+(async()=>{try{const db=await DB.open();await new Promise(res=>{const t=db.transaction('s','readonly'),st=t.objectStore('s');
+  st.openCursor().onsuccess=e=>{const cur=e.target.result;if(cur){raw[cur.key]=cur.value;cur.continue()}else res()};t.onerror=()=>res()})}catch(e){}renderSlots()})();
+
+applyMap();setup();renderSlots();requestAnimationFrame(draw);
+}
+</script>
+</body>
+</html>
