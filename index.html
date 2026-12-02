@@ -36,25 +36,10 @@ aside{display:flex;flex-direction:column;gap:16px}
 .btns{display:flex;flex-wrap:wrap;gap:10px}
 button{font:inherit;font-weight:700;font-size:18px;min-height:48px;padding:8px 18px;border-radius:12px;border:2px solid var(--cyan);background:#10223a;color:var(--ink);cursor:pointer}
 button.main{background:var(--cyan);color:#04121c;border-color:var(--cyan);font-size:22px;padding:10px 26px}
-button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 button:disabled,button.main:disabled{background:transparent;color:var(--ink);border-style:dashed;cursor:default}
 .keys{margin:0;padding-left:1.2em;font-size:18px}
 kbd{display:inline-block;min-width:1.8em;padding:0 .4em;border:2px solid var(--ink);border-radius:6px;font:inherit;font-weight:700;text-align:center}
-details{background:var(--panel);border:2px solid var(--line);border-radius:14px;margin:0 max(4vw,16px) 28px;padding:6px 20px}
-summary{font-size:20px;font-weight:900;cursor:pointer;padding:10px 0;min-height:44px}
-.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px 28px;padding:6px 0 18px}
-.set h3{margin:0 0 6px;font-size:19px}
-.row{display:flex;align-items:center;gap:12px;margin:8px 0;flex-wrap:wrap}
-.row label{min-width:7em}
-input[type=range]{flex:1;accent-color:var(--cyan);min-height:32px}
-select{font:inherit;font-size:17px;min-height:44px;padding:4px 10px;border-radius:10px;background:#10223a;color:var(--ink);border:2px solid var(--line)}
-input[type=checkbox]{width:22px;height:22px;accent-color:var(--cyan)}
-.slot{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) auto;gap:8px;align-items:center;margin:6px 0;font-size:16px}
-.slot .fn{overflow-wrap:anywhere}
-.slot button{min-height:40px;font-size:15px;padding:4px 10px}
-.file{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:4px 12px;border:2px solid var(--cyan);border-radius:10px;font-weight:700;font-size:15px;cursor:pointer}
-.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
-.note{font-size:16px;margin:4px 0 0}
 </style>
 </head>
 <body>
@@ -66,7 +51,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--cyan)}
 <main>
   <div class="fig" id="fig">
     <canvas id="cv" aria-label="月面のようす"></canvas>
-    <div class="hidden-map">画面は非表示です（<kbd>M</kbd> で表示）</div>
+    <div class="hidden-map"><div>画面は非表示です（<kbd>M</kbd> で表示）</div></div>
   </div>
   <aside>
     <div class="card">
@@ -91,45 +76,6 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--cyan)}
   </aside>
 </main>
 
-<details id="settings">
-  <summary>設定（配置・表示・音量・音の差し替え）</summary>
-  <div class="set">
-    <div>
-      <h3>配置と表示</h3>
-      <div class="row"><label for="layoutSel">かけらの配置</label><select id="layoutSel">
-        <option value="fixed">決まった配置（1つ目は右耳の方向）</option>
-        <option value="random">毎回ランダム</option>
-      </select></div>
-      <div class="row"><label for="limitSel">制限時間</label><select id="limitSel">
-        <option value="3">3分</option><option value="5">5分</option><option value="7">7分</option>
-      </select></div>
-      <div class="row"><label for="turnSel">回る速さ</label><select id="turnSel">
-        <option value="50">ゆっくり</option><option value="80">ふつう</option><option value="120">速い</option>
-      </select></div>
-      <div class="row"><label for="hintSel">ヒントの範囲</label><select id="hintSel">
-        <option value="3.2">せまい</option><option value="6">広い</option><option value="9">とても広い</option>
-      </select></div>
-      <div class="row"><input type="checkbox" id="showMap"><label for="showMap">画面を表示する</label></div>
-      <div class="row"><input type="checkbox" id="showExact"><label for="showExact">かけらの正確な位置を表示する（スタッフ用）</label></div>
-      <p class="note">かけらは1つ見つけるたびに次が現れ、制限時間内にいくつ見つけたかがポイントになります。最初の3つは配置の設定どおり、4つ目からはランダムです。</p>
-      <p class="note">画面には、今探しているかけらの「だいたいの範囲」だけをぼかして表示します。</p>
-      <p class="note">かけらの音は立体音響で鳴ります。正面を向くと大きく明るい音になり、キラキラが速くなります。後ろにあると、こもった小さな音になります。向きが45度回るごとに小さく「カチッ」と鳴ります。</p>
-    </div>
-    <div>
-      <h3>音量</h3>
-      <div class="row"><label for="v_bgm">BGM</label><input type="range" id="v_bgm" min="0" max="1" step="0.05"></div>
-      <div class="row"><label for="v_sig">かけらの音</label><input type="range" id="v_sig" min="0" max="1" step="0.05"></div>
-      <div class="row"><label for="v_sfx">効果音</label><input type="range" id="v_sfx" min="0" max="1" step="0.05"></div>
-      <div class="row"><label for="v_voice">アナウンス</label><input type="range" id="v_voice" min="0" max="1" step="0.05"></div>
-    </div>
-    <div>
-      <h3>音の差し替え</h3>
-      <div id="slots"></div>
-      <p class="note">公開しているページでは、index.html と同じ場所の「sounds」フォルダに、上に出ている名前で音を置くと自動で使われます（mp3・m4a・wav）。</p>
-      <p class="note">「選ぶ」で選んだ音は、このMacのブラウザだけに保存され、sounds フォルダの音より優先されます。</p>
-    </div>
-  </div>
-</details>
 
 <script>
 {
@@ -168,19 +114,11 @@ const L={
   s5:()=>({show:'練習はおしまいです。「始める」を押すと、体験が始まります。',say:'れんしゅうは おしまいです。'})
 };
 
-/* ---------- 差し替えできる音 ---------- */
-const SLOTS=[
-  ['bgm','BGM（ループ）'],['sig1','かけらの音A（ループ）'],['sig2','かけらの音B（ループ）'],['sig3','かけらの音C（ループ）'],
-  ['bump','行き止まりの音'],['step','足音'],['pickup','かけら発見の音'],['waves','地球の音（ループ）'],['hint','ヒント音'],
-  ['v_intro','アナウンス：始め'],['v_get','アナウンス：見つけた（数は読みません）'],['v_nudge','アナウンス：見渡してみよう'],['v_min1','アナウンス：残り30秒'],['v_timeup','アナウンス：地球に帰還する時間です（数は読みません）'],['v_earth','アナウンス：地球の音'],['v_end','アナウンス：終わり']];
-
 /* ---------- 状態 ---------- */
 const $=id=>document.getElementById(id);
 const S={state:'title',x:0,z:0,th:0,vx:0,vz:0,frags:[],got:0,t0:0,tEnd:0,keys:{},walked:0,lastBump:0,bumpFlash:null,warned:false,lastFound:0,lastNudge:0};
 const prefs={bgm:.25,sig:.9,sfx:.7,voice:1,layout:'fixed',turn:'80',limit:'3',hintR:'6',showMap:true,showExact:false};
-try{Object.assign(prefs,JSON.parse(localStorage.getItem('ec-demo-prefs4')||'{}'))}catch(e){}
-const savePrefs=()=>{try{localStorage.setItem('ec-demo-prefs4',JSON.stringify(prefs))}catch(e){}};
-const raw={}, buf={}, folder={};   // raw=この画面で選んだ音, folder=sounds フォルダの音, buf=デコード済み
+const buf={}, folder={};   // folder=sounds フォルダの音, buf=デコード済み
 /* sounds フォルダに置く音のファイル名（拡張子は .mp3 → .m4a → .wav の順に探す） */
 const FILES={bgm:'bgm',sig1:'kakera1',sig2:'kakera2',sig3:'kakera3',bump:'boin',step:'step',pickup:'pickup',waves:'earth_waves',hint:'hint',
   v_intro:'voice_intro',v_get:'voice_get',v_nudge:'voice_nudge',v_min1:'voice_30sec',v_timeup:'voice_timeup',v_earth:'voice_earth',v_end:'voice_end'};
@@ -191,7 +129,6 @@ async function loadFolder(){
       try{const r=await fetch(`sounds/${name}.${ext}`,{cache:'no-cache'});
         if(r.ok&&!/text\/html/.test(r.headers.get('content-type')||'')){folder[k]={name:`sounds/${name}.${ext}`,data:await r.arrayBuffer()};decodeSlot(k);return}}catch(e){}
     }}));
-  renderSlots();
 }
 
 /* ---------- 音のしくみ ---------- */
@@ -203,11 +140,11 @@ function initAudio(){
   for(const k of ['bgm','sig','sfx','voice']){const g=ctx.createGain();g.gain.value=prefs[k];g.connect(comp);bus[k]=g}
   noiseBuf=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
   const d=noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-  for(const k of new Set([...Object.keys(raw),...Object.keys(folder)])) decodeSlot(k);
+  for(const k in folder) decodeSlot(k);
   return ctx.resume();
 }
-async function decodeSlot(k){ // 優先順：この画面で選んだ音 → sounds フォルダの音 → 標準の音
-  if(!ctx)return; const src=raw[k]||folder[k]; if(!src){delete buf[k];return}
+async function decodeSlot(k){ // sounds フォルダの音があればそれを、なければ標準の音
+  if(!ctx)return; const src=folder[k]; if(!src){delete buf[k];return}
   try{buf[k]=await ctx.decodeAudioData(src.data.slice(0))}catch(e){buf[k]=null;$('caption').textContent='音声ファイルを読み込めませんでした：'+src.name} }
 function env(g,t0,vol,dur,att=.012){g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(vol,t0+att);g.gain.exponentialRampToValueAtTime(.0001,t0+dur)}
 function tone(f,{t=0,dur=.3,vol=.3,pan=0,type='sine',to='sfx'}={}){
@@ -468,7 +405,7 @@ addEventListener('keydown',e=>{
   if(e.code in KEYMAP){e.preventDefault();if(S.state==='play')S.keys[KEYMAP[e.code]]=true;return}
   if(e.code==='Space'){e.preventDefault();if(e.repeat)return;if(S.state==='title')start();else if(S.state==='intro')begin();return}
   if(e.code==='KeyH'&&!e.repeat)hint();
-  if(e.code==='KeyM'){prefs.showMap=!prefs.showMap;$('showMap').checked=prefs.showMap;applyMap();savePrefs()}
+  if(e.code==='KeyM'){prefs.showMap=!prefs.showMap;applyMap()}
   if(e.code==='KeyR'&&(S.state==='done'||S.state==='found'))reset();
 });
 addEventListener('keyup',e=>{if(e.code in KEYMAP)S.keys[KEYMAP[e.code]]=false});
@@ -477,37 +414,9 @@ $('bStart').onclick=e=>{e.currentTarget.blur();if(S.state==='intro')begin();else
 $('bPractice').onclick=e=>{e.currentTarget.blur();practice()};
 $('bReset').onclick=e=>{e.currentTarget.blur();reset()};
 
-/* ---------- 設定 ---------- */
 const applyMap=()=>$('fig').classList.toggle('off',!prefs.showMap);
-for(const k of ['bgm','sig','sfx','voice']){const el=$('v_'+k);el.value=prefs[k];
-  el.oninput=()=>{prefs[k]=+el.value;if(bus[k])bus[k].gain.value=prefs[k];savePrefs()}}
-$('layoutSel').value=prefs.layout;$('layoutSel').onchange=e=>{prefs.layout=e.target.value;savePrefs();reset()};
-$('limitSel').value=prefs.limit;$('limitSel').onchange=e=>{prefs.limit=e.target.value;savePrefs();reset()};
-$('hintSel').value=prefs.hintR;$('hintSel').onchange=e=>{prefs.hintR=e.target.value;savePrefs()};
-$('turnSel').value=prefs.turn;$('turnSel').onchange=e=>{prefs.turn=e.target.value;savePrefs()};
-for(const k of ['showMap','showExact']){$(k).checked=prefs[k];$(k).onchange=e=>{prefs[k]=e.target.checked;savePrefs();applyMap()}}
 
-/* 音ファイルの保存（このブラウザのIndexedDB） */
-const DB={db:null,
-  async open(){if(this.db)return this.db;this.db=await new Promise((res,rej)=>{const r=indexedDB.open('echo-cosmos-demo',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});return this.db},
-  async tx(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('s',mode);fn(t.objectStore('s'));t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}};
-function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function renderSlots(){
-  $('slots').innerHTML=SLOTS.map(([k,l])=>`<div class="slot"><span>${l}</span><span class="fn">${raw[k]?'選んだ音：'+escapeHtml(raw[k].name):folder[k]?escapeHtml(folder[k].name):'標準の音（sounds/'+FILES[k]+'.mp3 で置き換え）'}</span>
-    <span class="btns"><label class="file">選ぶ<input type="file" accept="audio/*" data-k="${k}"></label>${raw[k]?`<button data-clear="${k}">戻す</button>`:''}</span></div>`).join('');
-  $('slots').querySelectorAll('input[type=file]').forEach(inp=>inp.onchange=async()=>{
-    const f=inp.files[0];if(!f)return;const k=inp.dataset.k;raw[k]={name:f.name,data:await f.arrayBuffer()};
-    try{await DB.tx('readwrite',s=>s.put(raw[k],k))}catch(e){}
-    await decodeSlot(k);renderSlots();restartLoops(k)});
-  $('slots').querySelectorAll('[data-clear]').forEach(b=>b.onclick=async()=>{const k=b.dataset.clear;delete raw[k];
-    try{await DB.tx('readwrite',s=>s.delete(k))}catch(e){}await decodeSlot(k);renderSlots();restartLoops(k)});
-}
-function restartLoops(k){if(!ctx)return;if(k==='bgm'&&(S.state==='intro'||S.state==='play'))startBgm();
-  if(/^sig\d$/.test(k)&&S.state==='play'){const f=S.frags[S.got];if(f&&f.sig){killSignal(f.sig);f.sig=null;activate(S.got)}}}
-(async()=>{try{const db=await DB.open();await new Promise(res=>{const t=db.transaction('s','readonly'),st=t.objectStore('s');
-  st.openCursor().onsuccess=e=>{const cur=e.target.result;if(cur){raw[cur.key]=cur.value;cur.continue()}else res()};t.onerror=()=>res()})}catch(e){}renderSlots()})();
-
-applyMap();setup();renderSlots();loadFolder();requestAnimationFrame(draw);
+applyMap();setup();loadFolder();requestAnimationFrame(draw);
 }
 </script>
 </body>
