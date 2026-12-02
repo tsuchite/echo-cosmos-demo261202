@@ -36,11 +36,16 @@ aside{display:flex;flex-direction:column;gap:16px}
 .btns{display:flex;flex-wrap:wrap;gap:10px}
 button{font:inherit;font-weight:700;font-size:18px;min-height:48px;padding:8px 18px;border-radius:12px;border:2px solid var(--cyan);background:#10223a;color:var(--ink);cursor:pointer}
 body{touch-action:manipulation}
-.dpad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:". up hint" "left . right" ". down .";gap:12px;max-width:420px;margin:0 auto}
-.dpad button{min-height:96px;font-size:40px;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.dpad button small{font-size:16px;font-weight:700}
-.dpad button.on{background:var(--cyan);color:#04121c}
-.dpad .up{grid-area:up}.dpad .left{grid-area:left}.dpad .right{grid-area:right}.dpad .down{grid-area:down}.dpad .hint{grid-area:hint;font-size:30px}
+.padbar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;background:rgba(6,10,20,.94);border-top:2px solid var(--line)}
+.padbar[hidden]{display:none}
+.padbar .grp{display:flex;gap:12px}.padbar .grp.col{flex-direction:column;gap:8px}
+.padbar button{min-width:112px;min-height:84px;font-size:38px;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.padbar .grp.col button{min-height:68px;min-width:132px}
+.padbar button small{font-size:15px;font-weight:700}
+.padbar button.on{background:var(--cyan);color:#04121c}
+.padbar .hint{min-width:84px;font-size:28px}
+body.haspad{padding-bottom:190px}
+body.haspad .fig{max-height:calc(100vh - 300px);min-height:300px}
 footer{padding:0 max(4vw,16px) 20px;font-size:13px;opacity:.45}
 button.main{background:var(--cyan);color:#04121c;border-color:var(--cyan);font-size:22px;padding:10px 26px}
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
@@ -70,15 +75,7 @@ kbd{display:inline-block;min-width:1.8em;padding:0 .4em;border:2px solid var(--i
       <button class="main" id="bStart">始める</button>
       <button id="bPractice">音の練習</button>
       <button id="bReset">最初から</button>
-    </div>
-    <div class="card pad" id="pad" hidden>
-      <div class="dpad">
-        <button class="up" data-k="up" aria-label="前へ歩く">↑<small>前へ</small></button>
-        <button class="left" data-k="left" aria-label="左に回る">←<small>左に回る</small></button>
-        <button class="right" data-k="right" aria-label="右に回る">→<small>右に回る</small></button>
-        <button class="down" data-k="down" aria-label="後ろへ">↓<small>後ろへ</small></button>
-        <button class="hint" id="bHint" aria-label="ヒント">H<small>ヒント</small></button>
-      </div>
+      <button id="bPad">操作ボタン</button>
     </div>
     <div class="card" id="cueCard" hidden><dl class="cues" id="cues"></dl></div>
     <div class="card" id="keyCard">
@@ -92,6 +89,17 @@ kbd{display:inline-block;min-width:1.8em;padding:0 .4em;border:2px solid var(--i
   </aside>
 </main>
 <footer id="foot"></footer>
+<div class="padbar" id="pad" hidden>
+  <div class="grp">
+    <button data-k="left" aria-label="左に回る">←<small>左に回る</small></button>
+    <button data-k="right" aria-label="右に回る">→<small>右に回る</small></button>
+  </div>
+  <button class="hint" id="bHint" aria-label="ヒント">H<small>ヒント</small></button>
+  <div class="grp col">
+    <button data-k="up" aria-label="前へ歩く">↑<small>前へ</small></button>
+    <button data-k="down" aria-label="後ろへ">↓<small>後ろへ</small></button>
+  </div>
+</div>
 
 
 <script>
@@ -109,27 +117,35 @@ function randomLayout(){const pts=[];for(let k=0;k<3;k++)pts.push(randomPoint([[
 /* ---------- 画面に出す文（漢字）と、読み上げる文（ひらがな・短く） ---------- */
 const NUM=['ぜろ','いち','に','さん','よん','ご','ろく','なな','はち','きゅう'];
 const yomi=n=>n<10?NUM[n]:n<20?'じゅう'+(n>10?NUM[n-10]:''):NUM[Math.floor(n/10)]+'じゅう'+(n%10?NUM[n%10]:'');
+/* 録音を「みつけました」＋「さん」＋「ポイント」のようにつなぐ。録音がない部分は読み上げで補う */
+function numParts(head,n,tailKey,tailSay){
+  if(!buf[head])return null;                                   // 頭の録音がなければ全文を読み上げ
+  const p=[{rec:head}];
+  if(buf['v_n'+n])p.push({rec:'v_n'+n},{rec:tailKey,say:tailSay});
+  else p.push({say:yomi(n)+tailSay});
+  return p;
+}
 const FUN={3:'さんぷん',5:'ごふん',7:'ななふん'};
 const L={
-  intro:()=>({key:'intro',show:`ここは、月の表面です。月面上のどこかに「地球のかけら」が眠っています。キラキラという音が正面から聞こえる方を向いて、進みましょう。↑で前へ、←→で向きを変えます。行き止まりに着くと「ボイン」という音がします。時間は${prefs.limit}分です。いくつ見つけられるかな。準備ができたら、スペースキーを押してください。`,
-    say:`ここは、つきの ひょうめんです。げつめんじょうの どこかに、ちきゅうの かけらが ねむっています。キラキラという おとが、しょうめんから きこえる ほうを むいて、すすみましょう。うえの やじるしで まえへ。みぎと ひだりの やじるしで、むきを かえます。いきどまりに つくと、ボインと いう おとが します。じかんは ${FUN[prefs.limit]}です。いくつ みつけられるかな。じゅんびが できたら、スペースキーを おしてください。`}),
-  get:n=>({key:'get',show:`見つけました！ ${n}ポイント`,say:`みつけました。${yomi(n)}ポイント。`}),
+  intro:()=>({key:'intro',show:`ここは、月の表面です。月面上のどこかに「地球のかけら」が眠っています。キラキラという音が正面から聞こえる方を向いて、進みましょう。↑で前へ、←→で向きを変えます。行き止まりに着くと「ボイン」という音がします。時間は${prefs.limit}分です。いくつ見つけられるかな。準備ができたら、スタートを押してください。`,
+    say:`ここは、つきの ひょうめんです。げつめんじょうの どこかに、ちきゅうの かけらが ねむっています。キラキラという おとが、しょうめんから きこえる ほうを むいて、すすみましょう。うえの やじるしで まえへ。みぎと ひだりの やじるしで、むきを かえます。いきどまりに つくと、ボインと いう おとが します。じかんは ${FUN[prefs.limit]}です。いくつ みつけられるかな。じゅんびが できたら、スタートを おしてください。`}),
+  get:n=>({key:'get',parts:numParts('v_get',n,'v_point','ポイント'),show:`見つけました！ ${n}ポイント`,say:`みつけました。${yomi(n)}ポイント。`}),
   nudge:()=>({key:'nudge',show:'→か←を長く押して、周りをぐるりと一周見渡し、音の違いを感じてみましょう。',say:'みぎか ひだりの やじるしを ながく おして、まわりを ぐるりと いっしゅう みわたして、おとの ちがいを かんじて みましょう。'}),
   min1:()=>({key:'min1',show:'残り30秒です。',say:'のこり、さんじゅうびょうです。'}),
-  timeup:n=>({key:'timeup',show:`地球に帰還する時間です。${n}ポイントでした。`,say:`ちきゅうに きかんする じかんです。${yomi(n)}ポイントでした。`}),
+  timeup:n=>({key:'timeup',parts:numParts('v_timeup',n,'v_point_deshita','ポイントでした'),show:`地球に帰還する時間です。${n}ポイントでした。`,say:`ちきゅうに きかんする じかんです。${yomi(n)}ポイントでした。`}),
   earth:()=>({key:'earth',show:'しばらく、地球の音に耳をすましてみましょう。',say:'しばらく、ちきゅうの おとに、みみを すまして みましょう。'}),
   end:()=>({key:'end',show:'体験はおしまいです。おつかれさまでした。ゆっくり目を開けてください。',say:'たいけんは おしまいです。おつかれさまでした。ゆっくり、めを あけてください。'}),
   // 練習（録音の差し替えはなし）
-  b0:()=>({show:'行き止まりに着くと、このような音がします。',say:'いきどまりに つくと、こんな おとが します。'}),
-  s0:()=>({show:'次は、地球のかけらの音です。かけらのある場所によって、聞こえ方が変わります。',say:'つぎは、ちきゅうの かけらの おとです。かけらの ばしょで、きこえかたが かわります。'}),
-  sR:()=>({show:'地球のかけらが、右にあるとき。',say:'ちきゅうの かけらが、みぎに ある とき。'}),
-  sL:()=>({show:'左にあるとき。',say:'ひだりに ある とき。'}),
-  sB:()=>({show:'後ろにあるとき。こもって、小さく聞こえます。',say:'うしろに ある とき。こもって、ちいさく きこえます。'}),
-  sF:()=>({show:'前の、少し右にあるとき。',say:'まえの、すこし みぎに ある とき。'}),
-  sC:()=>({show:'正面にあるとき。音が大きく明るくなり、キラキラが速くなります。',say:'しょうめんに ある とき。おとが おおきく、あかるく なり、キラキラが はやく なります。'}),
-  t1:()=>({show:'もし音がどこにあるかわからないときには、右左のどちらかの矢印を、押しっぱなしにした状態で体を回転させ続けてみてください。そうすると方向がわかると思います。',say:'おとが どこに あるか わからない ときは、みぎか ひだりの やじるしを、おしっぱなしに して、からだを まわし つづけて みてください。ほうこうが わかると おもいます。'}),
-  t2:()=>({show:'音が体の正面に来るようにして前に進んでいってください。もしわからない場合は H ボタンを押すとヒントが表示できます。',say:'おとが からだの しょうめんに くるように して、まえに すすんで いって ください。わからない ときは、エイチ ボタンを おすと、ヒントが でます。'}),
-  s5:()=>({show:'練習はおしまいです。「始める」を押すと、体験が始まります。',say:'れんしゅうは おしまいです。'})
+  b0:()=>({key:'p_bump',show:'行き止まりに着くと、このような音がします。',say:'いきどまりに つくと、こんな おとが します。'}),
+  s0:()=>({key:'p_intro',show:'次は、地球のかけらの音です。かけらのある場所によって、聞こえ方が変わります。',say:'つぎは、ちきゅうの かけらの おとです。かけらの ばしょで、きこえかたが かわります。'}),
+  sR:()=>({key:'p_right',show:'地球のかけらが、右にあるとき。',say:'ちきゅうの かけらが、みぎに ある とき。'}),
+  sL:()=>({key:'p_left',show:'左にあるとき。',say:'ひだりに ある とき。'}),
+  sB:()=>({key:'p_back',show:'後ろにあるとき。こもって、小さく聞こえます。',say:'うしろに ある とき。こもって、ちいさく きこえます。'}),
+  sF:()=>({key:'p_front',show:'前の、少し右にあるとき。',say:'まえの、すこし みぎに ある とき。'}),
+  sC:()=>({key:'p_center',show:'正面にあるとき。音が大きく明るくなり、キラキラが速くなります。',say:'しょうめんに ある とき。おとが おおきく、あかるく なり、キラキラが はやく なります。'}),
+  t1:()=>({key:'p_turn',show:'もし音がどこにあるかわからないときには、右左のどちらかの矢印を、押しっぱなしにした状態で体を回転させ続けてみてください。そうすると方向がわかると思います。',say:'おとが どこに あるか わからない ときは、みぎか ひだりの やじるしを、おしっぱなしに して、からだを まわし つづけて みてください。ほうこうが わかると おもいます。'}),
+  t2:()=>({key:'p_hint',show:'音が体の正面に来るようにして前に進んでいってください。もしわからない場合は H ボタンを押すとヒントが表示できます。',say:'おとが からだの しょうめんに くるように して、まえに すすんで いって ください。わからない ときは、エイチ ボタンを おすと、ヒントが でます。'}),
+  s5:()=>({key:'p_end',show:'練習はおしまいです。「始める」を押すと、体験が始まります。',say:'れんしゅうは おしまいです。'})
 };
 
 /* ---------- 状態 ---------- */
@@ -139,7 +155,11 @@ const prefs={bgm:.25,sig:.9,sfx:.7,voice:1,layout:'fixed',turn:'80',limit:'3',hi
 const buf={}, folder={};   // folder=sounds フォルダの音, buf=デコード済み
 /* sounds フォルダに置く音のファイル名（拡張子は .mp3 → .m4a → .wav の順に探す） */
 const FILES={bgm:'bgm',sig1:'kakera1',sig2:'kakera2',sig3:'kakera3',bump:'boin',step:'step',pickup:'pickup',waves:'earth_waves',
-  v_intro:'voice_intro',v_get:'voice_get',v_nudge:'voice_nudge',v_min1:'voice_30sec',v_timeup:'voice_timeup',v_earth:'voice_earth',v_end:'voice_end'};
+  v_intro:'voice_intro',v_get:'voice_get',v_point:'voice_point',v_nudge:'voice_nudge',v_min1:'voice_30sec',
+  v_timeup:'voice_timeup',v_point_deshita:'voice_point_deshita',v_earth:'voice_earth',v_end:'voice_end',
+  v_p_bump:'practice_bump',v_p_intro:'practice_intro',v_p_right:'practice_right',v_p_left:'practice_left',v_p_back:'practice_back',
+  v_p_front:'practice_front',v_p_center:'practice_center',v_p_turn:'practice_turn',v_p_hint:'practice_hint',v_p_end:'practice_end'};
+for(let i=0;i<=10;i++)FILES['v_n'+i]='num_'+String(i).padStart(2,'0');   // num_00〜num_10
 let folderReady=Promise.resolve();
 async function loadFolder(){
   if(!/^https?:/.test(location.protocol))return;          // ファイルを直接開いたときは読みに行かない
@@ -289,19 +309,20 @@ function updateSignals(){
 let jaVoice=null;
 function pickVoice(){const vs=speechSynthesis.getVoices().filter(v=>/^ja/i.test(v.lang));jaVoice=vs.find(v=>/Kyoko|O-ren|Otoya/.test(v.name))||vs[0]||null}
 try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
-function speak(line){
-  stopVoice();$('caption').textContent=line.show;
-  return new Promise(res=>{
-    const rec=line.key&&buf['v_'+line.key];
-    if(rec){const s=playBuf(rec,{to:'voice'});curVoice=s;s.onended=()=>res();return}
-    try{
-      const u=new SpeechSynthesisUtterance(line.say);u.lang='ja-JP';if(jaVoice)u.voice=jaVoice;u.rate=.95;u.volume=prefs.voice;
-      let done=false;const fin=()=>{if(!done){done=true;res()}};u.onend=fin;u.onerror=fin;
-      setTimeout(fin,line.say.length*170+2500);speechSynthesis.speak(u);
-    }catch(e){setTimeout(res,line.say.length*120)}
-  });
+let voiceTok=0;
+function playVoice(b,tok){return new Promise(res=>{if(tok!==voiceTok)return res();const s=playBuf(b,{to:'voice'});curVoice=s;s.onended=()=>res()})}
+function tts(text,tok){return new Promise(res=>{
+  if(tok!==voiceTok)return res();
+  try{const u=new SpeechSynthesisUtterance(text);u.lang='ja-JP';if(jaVoice)u.voice=jaVoice;u.rate=.95;u.volume=prefs.voice;
+    let done=false;const fin=()=>{if(!done){done=true;res()}};u.onend=fin;u.onerror=fin;
+    setTimeout(fin,text.length*170+2500);speechSynthesis.speak(u)}catch(e){setTimeout(res,text.length*120)}})}
+async function speak(line){ // 録音（sounds フォルダ）があればそれを、なければひらがな文を読み上げ
+  stopVoice();const tok=++voiceTok;$('caption').textContent=line.show;
+  const parts=line.parts||[{rec:line.key&&'v_'+line.key,say:line.say}];
+  for(const p of parts){if(tok!==voiceTok)return;
+    if(p.rec&&buf[p.rec])await playVoice(buf[p.rec],tok);else if(p.say)await tts(p.say,tok)}
 }
-function stopVoice(){try{speechSynthesis.cancel()}catch(e){}if(curVoice){try{curVoice.stop()}catch(e){}curVoice=null}}
+function stopVoice(){voiceTok++;try{speechSynthesis.cancel()}catch(e){}if(curVoice){try{curVoice.stop()}catch(e){}curVoice=null}}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 
 /* ---------- ゲームの進行 ---------- */
@@ -320,7 +341,7 @@ async function start(){
   await r; await audioReady(); if(S.state!=='loading')return;
   setState('intro','説明中');startBgm();fadeBgm(1,.5);
   await speak(L.intro());
-  if(S.state==='intro')$('caption').textContent='準備ができたら、スペースキーを押してください。';
+  if(S.state==='intro')$('caption').textContent='準備ができたら、スタートを押してください。';
 }
 function activate(i){const f=S.frags[i];if(f&&!f.got&&!f.sig)f.sig=makeSignal(f.x,f.z,i%3)}
 function begin(){
@@ -438,10 +459,12 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyR'&&(S.state==='done'||S.state==='found'))reset();
 });
 addEventListener('keyup',e=>{if(e.code in KEYMAP)S.keys[KEYMAP[e.code]]=false});
-/* 画面の操作パネル（タブレット用）：押している間だけ動く */
-const touchy=('ontouchstart' in window)||navigator.maxTouchPoints>0||location.hash==='#pad';
-$('pad').hidden=!touchy;$('keyCard').hidden=touchy;
-document.querySelectorAll('.dpad [data-k]').forEach(b=>{const k=b.dataset.k;
+/* 画面の操作ボタン（タブレット用）：画面の下に固定。押している間だけ動く */
+function showPad(on){$('pad').hidden=!on;$('keyCard').hidden=on;document.body.classList.toggle('haspad',on);$('bPad').textContent=on?'操作ボタンを消す':'操作ボタン'}
+showPad(('ontouchstart' in window)||navigator.maxTouchPoints>0||location.hash==='#pad');
+addEventListener('touchstart',()=>{if($('pad').hidden)showPad(true)},{once:true,passive:true});
+$('bPad').onclick=e=>{e.currentTarget.blur();showPad($('pad').hidden)};
+document.querySelectorAll('.padbar [data-k]').forEach(b=>{const k=b.dataset.k;
   const on=e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(_){}b.classList.add('on');if(S.state==='play')S.keys[k]=true};
   const off=()=>{b.classList.remove('on');S.keys[k]=false};
   b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('lostpointercapture',off);
