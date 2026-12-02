@@ -51,7 +51,7 @@ kbd{display:inline-block;min-width:1.8em;padding:0 .4em;border:2px solid var(--i
 <main>
   <div class="fig" id="fig">
     <canvas id="cv" aria-label="月面のようす"></canvas>
-    <div class="hidden-map"><div>画面は非表示です（<kbd>M</kbd> で表示）</div></div>
+    <div class="hidden-map"><div>画面は非表示です（<kbd>H</kbd> でヒントを表示）</div></div>
   </div>
   <aside>
     <div class="card">
@@ -64,13 +64,13 @@ kbd{display:inline-block;min-width:1.8em;padding:0 .4em;border:2px solid var(--i
       <button id="bPractice">音の練習</button>
       <button id="bReset">最初から</button>
     </div>
-    <div class="card"><dl class="cues" id="cues"></dl></div>
+    <div class="card" id="cueCard" hidden><dl class="cues" id="cues"></dl></div>
     <div class="card">
       <ul class="keys">
         <li><kbd>↑</kbd> 押している間、前へ歩く　<kbd>↓</kbd> 後ろへ</li>
         <li><kbd>←</kbd><kbd>→</kbd> 押している間、向きが回る</li>
-        <li><kbd>Space</kbd> 開始　<kbd>H</kbd> ヒント（かけらの方向でチャイム）</li>
-        <li><kbd>M</kbd> 画面の表示・非表示</li>
+        <li><kbd>Space</kbd> 開始</li>
+        <li><kbd>H</kbd> ヒント（地図と、かけらの方向・距離を表示。もう一度押すと消える）</li>
       </ul>
     </div>
   </aside>
@@ -117,10 +117,10 @@ const L={
 /* ---------- 状態 ---------- */
 const $=id=>document.getElementById(id);
 const S={state:'title',x:0,z:0,th:0,vx:0,vz:0,frags:[],got:0,t0:0,tEnd:0,keys:{},walked:0,lastBump:0,bumpFlash:null,warned:false,lastFound:0,lastNudge:0};
-const prefs={bgm:.25,sig:.9,sfx:.7,voice:1,layout:'fixed',turn:'80',limit:'3',hintR:'6',showMap:true,showExact:false};
+const prefs={bgm:.25,sig:.9,sfx:.7,voice:1,layout:'fixed',turn:'80',limit:'3',hintR:'6',showMap:false,showExact:false};
 const buf={}, folder={};   // folder=sounds フォルダの音, buf=デコード済み
 /* sounds フォルダに置く音のファイル名（拡張子は .mp3 → .m4a → .wav の順に探す） */
-const FILES={bgm:'bgm',sig1:'kakera1',sig2:'kakera2',sig3:'kakera3',bump:'boin',step:'step',pickup:'pickup',waves:'earth_waves',hint:'hint',
+const FILES={bgm:'bgm',sig1:'kakera1',sig2:'kakera2',sig3:'kakera3',bump:'boin',step:'step',pickup:'pickup',waves:'earth_waves',
   v_intro:'voice_intro',v_get:'voice_get',v_nudge:'voice_nudge',v_min1:'voice_30sec',v_timeup:'voice_timeup',v_earth:'voice_earth',v_end:'voice_end'};
 async function loadFolder(){
   if(!/^https?:/.test(location.protocol))return;          // ファイルを直接開いたときは読みに行かない
@@ -175,12 +175,6 @@ const SFX={
   pickup(){[784,988,1175,1568].forEach((f,i)=>tone(f,{t:i*.1,dur:1,vol:.16,type:'triangle'}));waveSwell(3)},
 };
 function sfx(name,pan=0){ if(!ctx)return; if(buf[name]) playBuf(buf[name],{pan}); else SFX[name](pan) }
-function hint(){
-  if(S.state!=='play'||!ctx)return;const f=S.frags[S.got];if(!f)return;
-  if(buf.hint){const s=ctx.createBufferSource(),p=hrtf(f.x,f.z);s.buffer=buf.hint;s.connect(p).connect(bus.sfx);s.start();return}
-  const p=hrtf(f.x,f.z);p.connect(bus.sfx);
-  [[1568,0],[2349,.2]].forEach(([fr,t])=>{const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=fr;env(g,ctx.currentTime+t,.3,.9);o.connect(g).connect(p);o.start(ctx.currentTime+t);o.stop(ctx.currentTime+t+1)});
-}
 
 /* BGM：低いうなり＋呼吸＋心拍（差し替え可） */
 function startBgm(){
@@ -333,7 +327,7 @@ function rotateTo(target,ms){return new Promise(res=>{const a0=S.th,t0=performan
     if(k<1&&S.state==='practice')requestAnimationFrame(step);else res()};step()})}
 function reset(){
   stopVoice();if(ctx){S.frags.forEach(f=>killSignal(f.sig));killSignal(demoSig);demoSig=null;stopBgm();stopWaves()}
-  setup();setState('title','準備');$('caption').textContent='イヤホンをつけて「始める」を押してください。';
+  prefs.showMap=false;applyMap();setup();setState('title','準備');$('caption').textContent='イヤホンをつけて「始める」を押してください。';
 }
 
 /* ---------- 毎フレームの動き ---------- */
@@ -404,8 +398,7 @@ addEventListener('keydown',e=>{
   if(e.target.closest&&e.target.closest('select,input'))return;
   if(e.code in KEYMAP){e.preventDefault();if(S.state==='play')S.keys[KEYMAP[e.code]]=true;return}
   if(e.code==='Space'){e.preventDefault();if(e.repeat)return;if(S.state==='title')start();else if(S.state==='intro')begin();return}
-  if(e.code==='KeyH'&&!e.repeat)hint();
-  if(e.code==='KeyM'){prefs.showMap=!prefs.showMap;applyMap()}
+  if(e.code==='KeyH'&&!e.repeat){prefs.showMap=!prefs.showMap;applyMap()}   // ヒント：地図と方向・距離の表示を切りかえる
   if(e.code==='KeyR'&&(S.state==='done'||S.state==='found'))reset();
 });
 addEventListener('keyup',e=>{if(e.code in KEYMAP)S.keys[KEYMAP[e.code]]=false});
@@ -414,7 +407,7 @@ $('bStart').onclick=e=>{e.currentTarget.blur();if(S.state==='intro')begin();else
 $('bPractice').onclick=e=>{e.currentTarget.blur();practice()};
 $('bReset').onclick=e=>{e.currentTarget.blur();reset()};
 
-const applyMap=()=>$('fig').classList.toggle('off',!prefs.showMap);
+const applyMap=()=>{$('fig').classList.toggle('off',!prefs.showMap);$('cueCard').hidden=!prefs.showMap};
 
 applyMap();setup();loadFolder();requestAnimationFrame(draw);
 }
