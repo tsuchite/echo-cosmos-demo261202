@@ -104,13 +104,12 @@ const L={
   end:()=>({key:'end',show:'体験はおしまいです。おつかれさまでした。ゆっくり目を開けてください。',say:'たいけんは おしまいです。おつかれさまでした。ゆっくり、めを あけてください。'}),
   // 練習（録音の差し替えはなし）
   b0:()=>({show:'行き止まりに着くと、このような音がします。',say:'いきどまりに つくと、こんな おとが します。'}),
-  b1:()=>({show:'左側でぶつかったときです。',say:'ひだりがわで ぶつかった とき。'}),
-  b2:()=>({show:'右側でぶつかったときです。',say:'みぎがわで ぶつかった とき。'}),
-  s0:()=>({show:'次は、地球のかけらの音です。あなたの正面に置きます。',say:'つぎは、ちきゅうの かけらの おとです。あなたの しょうめんに おきます。'}),
-  s1:()=>({show:'右を向いています。音は左から聞こえます。',say:'みぎを むいています。おとは、ひだりから きこえます。'}),
-  s2:()=>({show:'後ろを向いています。音は後ろから、こもって小さく聞こえます。',say:'うしろを むいています。おとは うしろから、こもって ちいさく きこえます。'}),
-  s3:()=>({show:'左を向いています。音は右から聞こえます。',say:'ひだりを むいています。おとは、みぎから きこえます。'}),
-  s4:()=>({show:'正面に戻りました。音が大きく明るくなり、キラキラが速くなります。',say:'しょうめんに もどりました。おとが おおきく、あかるく なりました。'}),
+  s0:()=>({show:'次は、地球のかけらの音です。かけらのある場所によって、聞こえ方が変わります。',say:'つぎは、ちきゅうの かけらの おとです。かけらの ばしょで、きこえかたが かわります。'}),
+  sR:()=>({show:'地球のかけらが、右にあるとき。',say:'ちきゅうの かけらが、みぎに ある とき。'}),
+  sL:()=>({show:'左にあるとき。',say:'ひだりに ある とき。'}),
+  sB:()=>({show:'後ろにあるとき。こもって、小さく聞こえます。',say:'うしろに ある とき。こもって、ちいさく きこえます。'}),
+  sF:()=>({show:'前の、少し右にあるとき。',say:'まえの、すこし みぎに ある とき。'}),
+  sC:()=>({show:'正面にあるとき。音が大きく明るくなり、キラキラが速くなります。',say:'しょうめんに ある とき。おとが おおきく、あかるく なり、キラキラが はやく なります。'}),
   s5:()=>({show:'練習はおしまいです。「始める」を押すと、体験が始まります。',say:'れんしゅうは おしまいです。'})
 };
 
@@ -122,17 +121,25 @@ const buf={}, folder={};   // folder=sounds フォルダの音, buf=デコード
 /* sounds フォルダに置く音のファイル名（拡張子は .mp3 → .m4a → .wav の順に探す） */
 const FILES={bgm:'bgm',sig1:'kakera1',sig2:'kakera2',sig3:'kakera3',bump:'boin',step:'step',pickup:'pickup',waves:'earth_waves',
   v_intro:'voice_intro',v_get:'voice_get',v_nudge:'voice_nudge',v_min1:'voice_30sec',v_timeup:'voice_timeup',v_earth:'voice_earth',v_end:'voice_end'};
+let folderReady=Promise.resolve();
 async function loadFolder(){
   if(!/^https?:/.test(location.protocol))return;          // ファイルを直接開いたときは読みに行かない
+  $('caption').textContent='音を読み込んでいます…';
   await Promise.all(Object.entries(FILES).map(async([k,name])=>{
     for(const ext of ['mp3','m4a','wav']){
       try{const r=await fetch(`sounds/${name}.${ext}`,{cache:'no-cache'});
-        if(r.ok&&!/text\/html/.test(r.headers.get('content-type')||'')){folder[k]={name:`sounds/${name}.${ext}`,data:await r.arrayBuffer()};decodeSlot(k);return}}catch(e){}
+        if(r.ok&&!/text\/html/.test(r.headers.get('content-type')||'')){folder[k]={name:`${name}.${ext}`,data:await r.arrayBuffer()};decodeSlot(k);return}}catch(e){}
     }}));
+  if(S.state==='title')titleCaption();
 }
+function titleCaption(){
+  const names=Object.values(folder).map(f=>f.name);
+  $('caption').textContent='イヤホンをつけて「始める」を押してください。'+(names.length?`（sounds フォルダの音：${names.join('、')}）`:'');
+}
+async function audioReady(){await folderReady;await Promise.all(Object.keys(folder).map(decodeSlot))}
 
 /* ---------- 音のしくみ ---------- */
-let ctx=null,bus={},noiseBuf=null,bgmNodes=[],bgmTimers=[],waveNodes=[],curVoice=null,demoSig=null;
+let bgmSynth=false,ctx=null,bus={},noiseBuf=null,bgmNodes=[],bgmTimers=[],waveNodes=[],curVoice=null,demoSig=null;
 function initAudio(){
   if(ctx) return ctx.resume();
   ctx=new (window.AudioContext||window.webkitAudioContext)();
@@ -140,12 +147,16 @@ function initAudio(){
   for(const k of ['bgm','sig','sfx','voice']){const g=ctx.createGain();g.gain.value=prefs[k];g.connect(comp);bus[k]=g}
   noiseBuf=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
   const d=noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-  for(const k in folder) decodeSlot(k);
   return ctx.resume();
 }
-async function decodeSlot(k){ // sounds フォルダの音があればそれを、なければ標準の音
-  if(!ctx)return; const src=folder[k]; if(!src){delete buf[k];return}
-  try{buf[k]=await ctx.decodeAudioData(src.data.slice(0))}catch(e){buf[k]=null;$('caption').textContent='音声ファイルを読み込めませんでした：'+src.name} }
+const decoding={};
+function decodeSlot(k){ // sounds フォルダの音があればそれを、なければ標準の音
+  if(!ctx||!folder[k])return Promise.resolve();
+  if(!decoding[k])decoding[k]=ctx.decodeAudioData(folder[k].data.slice(0)).then(b=>{buf[k]=b;
+      if(k==='bgm'&&bgmSynth&&(S.state==='intro'||S.state==='play'))startBgm();   // 読み込みが遅れたときも差し替える
+    }).catch(e=>{buf[k]=null;$('caption').textContent='音声ファイルを読み込めませんでした：sounds/'+folder[k].name});
+  return decoding[k];
+}
 function env(g,t0,vol,dur,att=.012){g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(vol,t0+att);g.gain.exponentialRampToValueAtTime(.0001,t0+dur)}
 function tone(f,{t=0,dur=.3,vol=.3,pan=0,type='sine',to='sfx'}={}){
   const t0=ctx.currentTime+t,o=ctx.createOscillator(),g=ctx.createGain(),p=ctx.createStereoPanner();
@@ -179,6 +190,7 @@ function sfx(name,pan=0){ if(!ctx)return; if(buf[name]) playBuf(buf[name],{pan})
 /* BGM：低いうなり＋呼吸＋心拍（差し替え可） */
 function startBgm(){
   stopBgm();const g=ctx.createGain();g.connect(bus.bgm);bgmNodes.push({g});
+  bgmSynth=!buf.bgm;document.documentElement.dataset.bgm=buf.bgm?'file':'synth';
   if(buf.bgm){const s=ctx.createBufferSource();s.buffer=buf.bgm;s.loop=true;s.connect(g);s.start();bgmNodes.push(s);return}
   const dr=ctx.createGain();dr.gain.value=.14;dr.connect(g);
   for(const f of [55,82.6]){const o=ctx.createOscillator();o.frequency.value=f;o.connect(dr);o.start();bgmNodes.push(o)}
@@ -282,7 +294,9 @@ function setState(s,label){S.state=s;$('state').textContent=label;$('state').cla
   const b=$('bStart');b.textContent=s==='intro'?'スタート':'始める';b.disabled=!(s==='title'||s==='intro');$('bPractice').disabled=s!=='title'}
 const limitMs=()=>prefs.limit*60000;
 async function start(){
-  await initAudio(); if(S.state!=='title')return;
+  if(S.state!=='title')return; const r=initAudio();      // クリックの直後に音を有効にする
+  setState('loading','読み込み中');$('caption').textContent='音を読み込んでいます…';
+  await r; await audioReady(); if(S.state!=='loading')return;
   setState('intro','説明中');startBgm();fadeBgm(1,.5);
   await speak(L.intro());
   if(S.state==='intro')$('caption').textContent='準備ができたら、スペースキーを押してください。';
@@ -312,22 +326,21 @@ async function timeUp(){
   if(S.state==='found')setState('done','おつかれさま');
 }
 async function practice(){
-  await initAudio(); if(S.state!=='title')return;
+  if(S.state!=='title')return; const r=initAudio();
+  setState('loading','読み込み中');$('caption').textContent='音を読み込んでいます…';
+  await r; await audioReady(); if(S.state!=='loading')return;
   setState('practice','練習');const ok=()=>S.state==='practice';
-  for(const [k,pan] of [['b0',0],['b1',-.85],['b2',.85]]){await speak(L[k]());if(!ok())return;sfx('bump',pan);await wait(1200);if(!ok())return}
-  await speak(L.s0());if(!ok())return;
-  demoSig=makeSignal(0,-4,0);demoSig.full=true;await wait(3500);if(!ok())return;
-  for(const [k,deg] of [['s1',90],['s2',180],['s3',270],['s4',360]]){
-    await rotateTo(deg*Math.PI/180,1600);if(!ok())return;await speak(L[k]());if(!ok())return;await wait(2500);if(!ok())return}
-  killSignal(demoSig);demoSig=null;await speak(L.s5());
+  await speak(L.b0());if(!ok())return;sfx('bump');await wait(1500);if(!ok())return;
+  await speak(L.s0());if(!ok())return;await wait(400);if(!ok())return;
+  for(const [k,x,z] of [['sR',4,0],['sL',-4,0],['sB',0,4],['sF',1.6,-3.7],['sC',0,-4]]){   // 聴く人は正面（画面の上）を向いたまま
+    await speak(L[k]());if(!ok())return;
+    demoSig=makeSignal(x,z,0);demoSig.full=true;await wait(4000);killSignal(demoSig);demoSig=null;if(!ok())return;await wait(500);if(!ok())return}
+  await speak(L.s5());
   if(ok()){setup();setState('title','準備')}
 }
-function rotateTo(target,ms){return new Promise(res=>{const a0=S.th,t0=performance.now();
-  const step=()=>{const k=Math.min(1,(performance.now()-t0)/ms);S.th=a0+(target-a0)*(k<.5?2*k*k:1-((-2*k+2)**2)/2);
-    if(k<1&&S.state==='practice')requestAnimationFrame(step);else res()};step()})}
 function reset(){
   stopVoice();if(ctx){S.frags.forEach(f=>killSignal(f.sig));killSignal(demoSig);demoSig=null;stopBgm();stopWaves()}
-  prefs.showMap=false;applyMap();setup();setState('title','準備');$('caption').textContent='イヤホンをつけて「始める」を押してください。';
+  prefs.showMap=false;applyMap();setup();setState('title','準備');titleCaption();
 }
 
 /* ---------- 毎フレームの動き ---------- */
@@ -409,7 +422,7 @@ $('bReset').onclick=e=>{e.currentTarget.blur();reset()};
 
 const applyMap=()=>{$('fig').classList.toggle('off',!prefs.showMap);$('cueCard').hidden=!prefs.showMap};
 
-applyMap();setup();loadFolder();requestAnimationFrame(draw);
+applyMap();setup();folderReady=loadFolder();requestAnimationFrame(draw);
 }
 </script>
 </body>
