@@ -50,7 +50,7 @@ input[type=range]{flex:1;accent-color:var(--cyan);min-height:32px}
 select{font:inherit;font-size:17px;min-height:44px;padding:4px 10px;border-radius:10px;background:#10223a;color:var(--ink);border:2px solid var(--line)}
 input[type=checkbox]{width:22px;height:22px;accent-color:var(--cyan)}
 .slot{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) auto;gap:8px;align-items:center;margin:6px 0;font-size:16px}
-.slot .fn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot .fn{overflow-wrap:anywhere}
 .slot button{min-height:40px;font-size:15px;padding:4px 10px}
 .file{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:4px 12px;border:2px solid var(--cyan);border-radius:10px;font-weight:700;font-size:15px;cursor:pointer}
 .file input{position:absolute;inset:0;opacity:0;cursor:pointer}
@@ -106,6 +106,9 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--cyan)}
       <div class="row"><label for="turnSel">回る速さ</label><select id="turnSel">
         <option value="50">ゆっくり</option><option value="80">ふつう</option><option value="120">速い</option>
       </select></div>
+      <div class="row"><label for="hintSel">ヒントの範囲</label><select id="hintSel">
+        <option value="3.2">せまい</option><option value="6">広い</option><option value="9">とても広い</option>
+      </select></div>
       <div class="row"><input type="checkbox" id="showMap"><label for="showMap">画面を表示する</label></div>
       <div class="row"><input type="checkbox" id="showExact"><label for="showExact">かけらの正確な位置を表示する（スタッフ用）</label></div>
       <p class="note">かけらは1つ見つけるたびに次が現れ、制限時間内にいくつ見つけたかがポイントになります。最初の3つは配置の設定どおり、4つ目からはランダムです。</p>
@@ -122,7 +125,8 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--cyan)}
     <div>
       <h3>音の差し替え</h3>
       <div id="slots"></div>
-      <p class="note">mp3・wav・m4a などを選ぶと置き換わります。このMacのブラウザに保存されるので、次に開いたときもそのまま使えます。</p>
+      <p class="note">公開しているページでは、index.html と同じ場所の「sounds」フォルダに、上に出ている名前で音を置くと自動で使われます（mp3・m4a・wav）。</p>
+      <p class="note">「選ぶ」で選んだ音は、このMacのブラウザだけに保存され、sounds フォルダの音より優先されます。</p>
     </div>
   </div>
 </details>
@@ -173,10 +177,22 @@ const SLOTS=[
 /* ---------- 状態 ---------- */
 const $=id=>document.getElementById(id);
 const S={state:'title',x:0,z:0,th:0,vx:0,vz:0,frags:[],got:0,t0:0,tEnd:0,keys:{},walked:0,lastBump:0,bumpFlash:null,warned:false,lastFound:0,lastNudge:0};
-const prefs={bgm:.25,sig:.9,sfx:.7,voice:1,layout:'fixed',turn:'80',limit:'3',showMap:true,showExact:false};
+const prefs={bgm:.25,sig:.9,sfx:.7,voice:1,layout:'fixed',turn:'80',limit:'3',hintR:'6',showMap:true,showExact:false};
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('ec-demo-prefs4')||'{}'))}catch(e){}
 const savePrefs=()=>{try{localStorage.setItem('ec-demo-prefs4',JSON.stringify(prefs))}catch(e){}};
-const raw={}, buf={};
+const raw={}, buf={}, folder={};   // raw=この画面で選んだ音, folder=sounds フォルダの音, buf=デコード済み
+/* sounds フォルダに置く音のファイル名（拡張子は .mp3 → .m4a → .wav の順に探す） */
+const FILES={bgm:'bgm',sig1:'kakera1',sig2:'kakera2',sig3:'kakera3',bump:'boin',step:'step',pickup:'pickup',waves:'earth_waves',hint:'hint',
+  v_intro:'voice_intro',v_get:'voice_get',v_nudge:'voice_nudge',v_min1:'voice_30sec',v_timeup:'voice_timeup',v_earth:'voice_earth',v_end:'voice_end'};
+async function loadFolder(){
+  if(!/^https?:/.test(location.protocol))return;          // ファイルを直接開いたときは読みに行かない
+  await Promise.all(Object.entries(FILES).map(async([k,name])=>{
+    for(const ext of ['mp3','m4a','wav']){
+      try{const r=await fetch(`sounds/${name}.${ext}`,{cache:'no-cache'});
+        if(r.ok&&!/text\/html/.test(r.headers.get('content-type')||'')){folder[k]={name:`sounds/${name}.${ext}`,data:await r.arrayBuffer()};decodeSlot(k);return}}catch(e){}
+    }}));
+  renderSlots();
+}
 
 /* ---------- 音のしくみ ---------- */
 let ctx=null,bus={},noiseBuf=null,bgmNodes=[],bgmTimers=[],waveNodes=[],curVoice=null,demoSig=null;
@@ -187,10 +203,12 @@ function initAudio(){
   for(const k of ['bgm','sig','sfx','voice']){const g=ctx.createGain();g.gain.value=prefs[k];g.connect(comp);bus[k]=g}
   noiseBuf=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
   const d=noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-  for(const k in raw) decodeSlot(k);
+  for(const k of new Set([...Object.keys(raw),...Object.keys(folder)])) decodeSlot(k);
   return ctx.resume();
 }
-async function decodeSlot(k){ if(!ctx||!raw[k])return; try{buf[k]=await ctx.decodeAudioData(raw[k].data.slice(0))}catch(e){buf[k]=null;$('caption').textContent='音声ファイルを読み込めませんでした：'+raw[k].name} }
+async function decodeSlot(k){ // 優先順：この画面で選んだ音 → sounds フォルダの音 → 標準の音
+  if(!ctx)return; const src=raw[k]||folder[k]; if(!src){delete buf[k];return}
+  try{buf[k]=await ctx.decodeAudioData(src.data.slice(0))}catch(e){buf[k]=null;$('caption').textContent='音声ファイルを読み込めませんでした：'+src.name} }
 function env(g,t0,vol,dur,att=.012){g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(vol,t0+att);g.gain.exponentialRampToValueAtTime(.0001,t0+dur)}
 function tone(f,{t=0,dur=.3,vol=.3,pan=0,type='sine',to='sfx'}={}){
   const t0=ctx.currentTime+t,o=ctx.createOscillator(),g=ctx.createGain(),p=ctx.createStereoPanner();
@@ -323,7 +341,7 @@ function stopVoice(){try{speechSynthesis.cancel()}catch(e){}if(curVoice){try{cur
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 
 /* ---------- ゲームの進行 ---------- */
-const newFrag=([x,z])=>({x,z,got:false,sig:null,jx:(Math.random()-.5)*3,jz:(Math.random()-.5)*3});
+const newFrag=([x,z])=>({x,z,got:false,sig:null,jx:Math.random()-.5,jz:Math.random()-.5});
 function setup(){
   const pts=prefs.layout==='random'?randomLayout():FIXED;
   S.frags=pts.map(newFrag);
@@ -408,7 +426,6 @@ function physics(dt,now){
 
 /* ---------- 画面（ぼんやりした補助表示） ---------- */
 const cv=$('cv'),g2=cv.getContext('2d');let lastT=performance.now();
-const CRATERS=Array.from({length:14},()=>{const a=Math.random()*7,r=Math.random()*FIELD*.9;return [Math.sin(a)*r,Math.cos(a)*r,.6+Math.random()*1.8]});
 function draw(){
   const now=performance.now(),dt=Math.min(.05,(now-lastT)/1000);lastT=now;
   physics(dt,now); if(ctx)updateSignals();
@@ -419,11 +436,10 @@ function draw(){
   let gr=g2.createRadialGradient(cx,cy,0,cx,cy,FIELD*u*1.08);
   gr.addColorStop(0,'#1d2742');gr.addColorStop(.85,'#121a2f');gr.addColorStop(1,'rgba(4,7,15,0)');
   g2.fillStyle=gr;g2.beginPath();g2.arc(cx,cy,FIELD*u*1.08,0,7);g2.fill();
-  for(const [x,z,r] of CRATERS){g2.strokeStyle='rgba(244,246,255,.06)';g2.lineWidth=2*dpr;g2.beginPath();g2.arc(X(x),Y(z),r*u,0,7);g2.stroke()}
   // かけら：だいたいの範囲だけをぼかして
   S.frags.forEach((f,i)=>{if(f.got||i!==S.got||S.state==='found'||S.state==='done')return;const act=S.state==='play';
-    const fx=X(f.x+f.jx),fz=Y(f.z+f.jz),rad=3.2*u*(act?1+.06*Math.sin(now/400):1);
-    const g=g2.createRadialGradient(fx,fz,0,fx,fz,rad);g.addColorStop(0,`rgba(127,227,255,${act?.42:.16})`);g.addColorStop(1,'rgba(127,227,255,0)');
+    const hr=+prefs.hintR,fx=X(f.x+f.jx*hr*.9),fz=Y(f.z+f.jz*hr*.9),rad=hr*u*(act?1+.05*Math.sin(now/400):1);
+    const g=g2.createRadialGradient(fx,fz,0,fx,fz,rad);g.addColorStop(0,`rgba(127,227,255,${act?.38:.16})`);g.addColorStop(.6,`rgba(127,227,255,${act?.2:.08})`);g.addColorStop(1,'rgba(127,227,255,0)');
     g2.fillStyle=g;g2.beginPath();g2.arc(fx,fz,rad,0,7);g2.fill();
     if(prefs.showExact){g2.fillStyle='#7fe3ff';const s=.35*u,ex=X(f.x),ez=Y(f.z);g2.beginPath();g2.moveTo(ex,ez-s);g2.lineTo(ex+s,ez);g2.lineTo(ex,ez+s);g2.lineTo(ex-s,ez);g2.fill();
       g2.fillStyle='#04121c';g2.font=`900 ${s*.9}px sans-serif`;g2.textAlign='center';g2.textBaseline='middle';g2.fillText(i+1,ex,ez)}});
@@ -467,6 +483,7 @@ for(const k of ['bgm','sig','sfx','voice']){const el=$('v_'+k);el.value=prefs[k]
   el.oninput=()=>{prefs[k]=+el.value;if(bus[k])bus[k].gain.value=prefs[k];savePrefs()}}
 $('layoutSel').value=prefs.layout;$('layoutSel').onchange=e=>{prefs.layout=e.target.value;savePrefs();reset()};
 $('limitSel').value=prefs.limit;$('limitSel').onchange=e=>{prefs.limit=e.target.value;savePrefs();reset()};
+$('hintSel').value=prefs.hintR;$('hintSel').onchange=e=>{prefs.hintR=e.target.value;savePrefs()};
 $('turnSel').value=prefs.turn;$('turnSel').onchange=e=>{prefs.turn=e.target.value;savePrefs()};
 for(const k of ['showMap','showExact']){$(k).checked=prefs[k];$(k).onchange=e=>{prefs[k]=e.target.checked;savePrefs();applyMap()}}
 
@@ -476,21 +493,21 @@ const DB={db:null,
   async tx(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('s',mode);fn(t.objectStore('s'));t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}};
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function renderSlots(){
-  $('slots').innerHTML=SLOTS.map(([k,l])=>`<div class="slot"><span>${l}</span><span class="fn">${raw[k]?escapeHtml(raw[k].name):'標準の音'}</span>
+  $('slots').innerHTML=SLOTS.map(([k,l])=>`<div class="slot"><span>${l}</span><span class="fn">${raw[k]?'選んだ音：'+escapeHtml(raw[k].name):folder[k]?escapeHtml(folder[k].name):'標準の音（sounds/'+FILES[k]+'.mp3 で置き換え）'}</span>
     <span class="btns"><label class="file">選ぶ<input type="file" accept="audio/*" data-k="${k}"></label>${raw[k]?`<button data-clear="${k}">戻す</button>`:''}</span></div>`).join('');
   $('slots').querySelectorAll('input[type=file]').forEach(inp=>inp.onchange=async()=>{
     const f=inp.files[0];if(!f)return;const k=inp.dataset.k;raw[k]={name:f.name,data:await f.arrayBuffer()};
     try{await DB.tx('readwrite',s=>s.put(raw[k],k))}catch(e){}
     await decodeSlot(k);renderSlots();restartLoops(k)});
-  $('slots').querySelectorAll('[data-clear]').forEach(b=>b.onclick=async()=>{const k=b.dataset.clear;delete raw[k];delete buf[k];
-    try{await DB.tx('readwrite',s=>s.delete(k))}catch(e){}renderSlots();restartLoops(k)});
+  $('slots').querySelectorAll('[data-clear]').forEach(b=>b.onclick=async()=>{const k=b.dataset.clear;delete raw[k];
+    try{await DB.tx('readwrite',s=>s.delete(k))}catch(e){}await decodeSlot(k);renderSlots();restartLoops(k)});
 }
 function restartLoops(k){if(!ctx)return;if(k==='bgm'&&(S.state==='intro'||S.state==='play'))startBgm();
   if(/^sig\d$/.test(k)&&S.state==='play'){const f=S.frags[S.got];if(f&&f.sig){killSignal(f.sig);f.sig=null;activate(S.got)}}}
 (async()=>{try{const db=await DB.open();await new Promise(res=>{const t=db.transaction('s','readonly'),st=t.objectStore('s');
   st.openCursor().onsuccess=e=>{const cur=e.target.result;if(cur){raw[cur.key]=cur.value;cur.continue()}else res()};t.onerror=()=>res()})}catch(e){}renderSlots()})();
 
-applyMap();setup();renderSlots();requestAnimationFrame(draw);
+applyMap();setup();renderSlots();loadFolder();requestAnimationFrame(draw);
 }
 </script>
 </body>
